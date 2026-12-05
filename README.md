@@ -166,7 +166,8 @@ experiments/
 
 - [ ] 尋找上一次實驗的 Training Logs、Checkpoints、執行 Commands 及實際 Score；**先不要重新訓練**。
 - [x] 固定第一名上游 Git Commit：`i-pan/kaggle-rsna18` 的 `master` 在本次稽核時指向 `2db498fe99615d935aa676f04847d0c562fd8e46`。另核對遠端上次使用的自訂 Script 與實際停在哪個步驟。
-- [ ] 確認 GPU、Driver 與 Runtime；取得成功訓練產物後，以 SHA256、Weight Loading Log、Layer 對應驗證**原始 Pretrained Weights 確實載入**。
+- [x] 確認遠端 GPU、Driver 與 Runtime；結果記錄於第 9 節。
+- [ ] 取得成功訓練產物與 Pretrained Weights 後，記錄 SHA256、Weight Loading Log，並核對 Layer 對應，以驗證**原始 Pretrained Weights 確實載入**。上次流程未進入訓練，目前尚無可驗證的權重與載入紀錄。
 - [ ] 建立 Stage 1／Split／Annotation Manifest，完成無須 Training 的 Evaluation Smoke Test。
 - [ ] 執行 E0；若作者權重及資料可用，再執行 E1。記錄比較的究竟是哪一種 Metric。
 - [ ] 前述驗證通過後，再執行 E3／E4；先專注一個 Fold 與一個 Model。
