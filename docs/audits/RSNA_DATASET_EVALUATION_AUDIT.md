@@ -156,4 +156,56 @@
 - **E. Evidence Ledger — Partial:** 7.0–7.3 區分 Verified、Inferred、Unknown 及未完成事項。下一步先保留 scorer mini-tests、Fold 3 manifest hash、原始 pretrained 權重 hash/load report、官方 submission receipt 與固定 holdout 重算，不啟動 Training。
 - **Sampler audit:** FPN 的 distributed validation sampler 默認補齊每 rank 等長，8 ranks gather 後未去重：每折 1,208 metric entries；Fold 3 為 1,202 unique IDs + 6 repeated entries。R101 evaluator 僅由 rank 0 執行，而 loader 使用分散 sampler，故每折 log 分數只用 151 個 val samples。該程式事實已確認，歷史 run 對應程式版本仍為 inferred。
 
+### 9.6 Positive-Only Detector Validation 設計辯護（2026-12-05，Agent 補充）
+
+**針對 P0-1、9.2.4 的問題：「Detector validation 排除 Negative 是否為缺陷？」**
+
+**結論：這是正確的兩階段設計，與第一名作法一致。非缺陷。**
+
+#### 證據：第一名上游程式 `i-pan/kaggle-rsna18`（commit `2db498fe99615d935aa676f04847d0c562fd8e46`）
+
+| 位置 | 程式碼 | 意涵 |
+|------|--------|------|
+| `src/etl/6_COCOify.py:55` | `def COCOify(..., pos_only=True)` | Positive-only 是預設行為 |
+| `src/etl/6_COCOify.py:72` | `train_df = train_df[train_df["class"] == "Lung Opacity"]` | Train set 只含陽性 |
+| `src/etl/6_COCOify.py:99` | `labels_df = labels_df[labels_df.Target == 1]` | Annotation 只留陽性 |
+| `src/etl/6_COCOify.py:147` | 同上（validation path） | Validation set 也只含陽性 |
+| `models/DeformableConvNets/skpeep/unfreeze/cfgs/peepin_fold0_224.yaml:49` | `image_set: train0-pos` | 所有 10 個 Fold config 均使用 `-pos` suffix |
+| `prepare_data.sh:12` | `python src/etl/6_COCOify.py train` | 實際執行時沿用 `pos_only=True` 預設值 |
+
+**Status: Verified（直接讀取上游 GitHub commit）**
+
+#### 為何兩階段模型的 Detector 只需要 Positive-only Validation
+
+此競賽的 End-to-End 流程為：
+
+```
+所有患者
+   │
+   ▼
+Model 1（Classifier，使用全部 26,684 筆訓練，含陰性）
+   │
+   ├─ 預測為陰性 ──→ 直接輸出空框（不進入 Model 2）
+   │
+   └─ 預測為陽性 ──→ Model 2（Detector）──→ 輸出 Bounding Boxes
+```
+
+- **陰性患者的假陽性問題由 Model 1 負責壓制**，Model 2 在推論時永遠不會被呼叫在 Model 1 判為陰性的患者上。
+- **Detector 的任務定義**：在已知有肺炎的患者影像中找出病灶位置，與是否包含陰性患者無關。
+- 我們的 `finetune_cls_nih.py` 使用全部 26,684 筆（含 20,672 陰性）做 StratifiedKFold 訓練，Model 1 的分類能力有完整訓練資料保障。
+
+#### 修正 7.1 / 7.3 的解讀
+
+原文「Negative Val Images: **0**」及「FPN 與 R101 script 每折均排除全部 20,672 個陰性 IDs」描述為事實無誤，但附帶的隱含風險標記應調整為：
+
+> **此為正確的兩階段設計，與 2018 冠軍作法一致，非資料洩漏或評估缺陷。** 只有在對 Detector 進行 standalone（不搭配 Model 1）評估時，才需額外納入陰性患者；End-to-End 評估應在完整 pipeline（M1 + M2）上執行，此時 Negative patients 由 M1 處理。
+
+#### 9.2.4 的修訂意見
+
+原條目「Metric 要包含 Negative Case」僅在以下情境成立：
+- **Standalone Detector 評估**（不搭配 Classifier）
+- **官方提交格式驗證**（提交時確實需對所有 3,000 測試患者輸出，含陰性）
+
+在 Detector training/validation 的 internal metric 層面，Positive-only 是設計正確且上游驗證過的作法。
+
 **結論仍維持：** 0.4083 與 0.25475 不是同一資料/計分 protocol 的分數，差距的各成因影響量 `Undetermined`；不可據此聲稱超越冠軍。
