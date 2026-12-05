@@ -1,116 +1,131 @@
-# RSNA-Pneumonia-Detection-Challenge
+# RSNA 肺炎偵測競賽：模型重現與實驗計畫
 
-Working space for RSNA-Pneumonia-Detection-Challenge.
+本專案作為 RSNA Pneumonia Detection Challenge 的研究工作區，重點是**模型可重現性（Reproducibility）**、訓練結果差異診斷與有限 GPU 成本下的實驗設計。
 
-> Status (2026-12-05): Reproducibility discussion and experiment plan only. No training, inference, checkpoint audit, or score validation was executed as part of this README update.
+> **文件狀態（2026-12-05）**：本 README 記錄討論結論與實驗計畫。本次文件更新**沒有**執行訓練、推論、Checkpoint 稽核或分數驗證。
 
-## 1. Objective and problem statement
+## 1. 研究目標與目前問題
 
-**Primary objective:** establish a repeatable, auditable RSNA 2018 Pneumonia Detection experiment before pursuing the highest possible Kaggle score.
+**核心目標：** 在追求 Kaggle 最高分之前，先建立可重複執行、可稽核、可追蹤的 RSNA 2018 肺炎偵測實驗流程。
 
-Discussion summary:
-- We previously attempted training with the public first-place scripts, but our results did **not** match the published results. The prior run's exact logs, configuration, and scores have not yet been examined in this workspace.
-- A complete training run takes approximately **24 hours** in the user's current setup. Avoid speculative full retraining.
-- The leading hypothesis is a pretrained-weight or training/configuration mismatch; this is **not yet proven**.
-- A high leaderboard score, an available script, and independently reproducible training are three different things.
-- Preserve prior checkpoints and logs. First identify whether the discrepancy is in training, inference, the evaluation metric, or data/splits.
+### 已知現況
 
-**Success criteria:**
-1. Same fixed dataset/split and evaluation implementation produce repeatable scores with unchanged model checkpoints.
-2. Original author's supplied checkpoint(s) reproduce expected inference behavior under a comparable evaluation protocol (subject to availability of test labels / leaderboard access).
-3. A fully logged training run follows the documented environment, pretrained weights and checkpoint-selection logic.
-4. Repeated runs quantify variance; do not demand bit-for-bit equal GPU weights or compare unlike validation/private-LB metrics.
+- 曾使用公開的**第一名訓練腳本**進行 Training，但結果**未能重現**作者公布的分數。目前尚未在此工作區核對那次實驗的完整 Logs、Config、Checkpoints 與實際成績。
+- 以目前的運算環境，完整訓練一次約需 **24 小時**。不應只因懷疑某個參數有問題就直接重跑。
+- 主要待查假設之一為**預訓練權重（Pretrained Weights）或訓練設定不一致**；目前**尚未證實**。
+- 「Leaderboard 高分」、「程式碼公開」與「第三方可從頭重現訓練結果」是三件不同的事。
+- 必須保留過去訓練的 Logs 與 Checkpoints，優先確認差異發生在 Training、Inference、Evaluation Metric，還是資料及 Fold 分割。
 
-## 2. Reference implementations
+### 驗收標準
 
-| Reference | Role | What is publicly documented | Limitation |
+1. 固定 Dataset、Split、Evaluation 程式及 Checkpoint 後，同一模型重複評分可得到一致的結果。
+2. 若取得作者的最終 Checkpoints，可在可比較的評估條件下重現其預期推論行為；是否能核對官方分數取決於測試標籤或 Leaderboard 是否仍可使用。
+3. 重新訓練前，已確認實際 Environment、Pretrained Weights、Training Steps 與 Checkpoint 選擇規則，且訓練過程完整記錄。
+4. 透過重複實驗量化不同 Seed 的波動；**不要求 GPU 模型權重逐位元相同**，也不混用 Validation 與 Private Leaderboard 分數。
+
+## 2. 參考實作與證據強度
+
+| 參考專案 | 用途 | 已公開的內容 | 限制 |
 | --- | --- | --- | --- |
-| [i-pan/kaggle-rsna18](https://github.com/i-pan/kaggle-rsna18) | **2018 first-place target** | `train.sh`, `prepare_data.sh`, `predict.sh`, `train_simple.sh`, pretrained/final weight package instructions | Multiple model families, older Python/CUDA stack, manual checkpoint selection |
-| [alessonscap/rsna-challenge-2018](https://github.com/alessonscap/rsna-challenge-2018) | **Simpler reference baseline (10th place)** | Docker/virtualenv, RetinaNet/ResNet101, data processing, train/evaluate CLI and parameters | Easier to audit does **not** imply independently verified score reproduction |
-| [Tatiana Gabruseva's RSNA project](https://github.com/tatigabru/kaggle-rsna) | Alternative research baseline | Published model/research materials | Must verify exact split, weights, metric and environment before comparison |
+| [i-pan/kaggle-rsna18](https://github.com/i-pan/kaggle-rsna18) | **2018 第一名：主要重現目標** | `train.sh`、`prepare_data.sh`、`predict.sh`、`train_simple.sh`、預訓練與最終權重的取得方式 | 多種模型架構、舊版 Python/CUDA、需要手動選 Checkpoint |
+| [alessonscap/rsna-challenge-2018](https://github.com/alessonscap/rsna-challenge-2018) | **較簡單的參考 Baseline（第十名）** | Docker／虛擬環境、RetinaNet／ResNet101、資料處理、訓練與評估指令 | 文件較容易稽核，**不代表**已獲獨立驗證可重現其分數 |
+| [Tatiana Gabruseva 的 RSNA 專案](https://github.com/tatigabru/kaggle-rsna) | 其他研究 Baseline | 公開的模型程式及研究資料 | 比較前仍須查核 Dataset Split、Weights、Metric、Environment |
 
-**Evidence policy:** no independent third-party, from-scratch reproduction of the entire first-place training score has been verified in this project. Do not claim that the 10th-place solution is proven reproducible without an independent replication log.
+**證據原則：** 本專案尚未驗證有獨立第三方成功「從原始權重與資料重新訓練完整第一名模型、且重現第一名最終分數」的完整紀錄。也不能在缺乏實際重跑證據時，宣稱第十名一定可以重現。
 
-Official references:
-- [Kaggle RSNA challenge](https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge)
-- [Official evaluation rules](https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge/overview/evaluation)
-- [First-place write-up](https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge/writeups/ian-pan-alexandre-cadrin-1st-place-solution-overvi)
-- [First-place checkpoint dataset](https://www.kaggle.com/datasets/vaillant/rsna18-pna-checkpoints)
-- [10th-place documentation](https://rsna-challenge-2018.readthedocs.io/en/latest/)
+### 原始參考連結
 
-## 3. First-place reproduction traps (verified against author README)
+- [Kaggle RSNA 競賽](https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge)
+- [Kaggle 官方評分規則](https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge/overview/evaluation)
+- [第一名技術說明](https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge/writeups/ian-pan-alexandre-cadrin-1st-place-solution-overvi)
+- [第一名 Checkpoint 資料集](https://www.kaggle.com/datasets/vaillant/rsna18-pna-checkpoints)
+- [第十名文件](https://rsna-challenge-2018.readthedocs.io/en/latest/)
 
-- The authors **trained on Stage 1**, not the newly added Stage 2 training examples. Their README instructs downloading challenge data, running `python src/etl/0_Stage1Filter.py`, then `sh prepare_data.sh`.
-- Historical environment: Python 2.7, Keras 2.2.0, CUDA 8.0, cuDNN 6.0 and MXNet `mxnet-cu80==1.3.0` for deformable networks. Modern package substitutions are a new experiment, not an exact reproduction.
-- `SETTINGS.json` controls paths; grayscale model variants and `.keras/keras.json` can affect behavior.
-- The authors provide a ~22 GB package containing **trained and pretrained** weights. Verify that initial weights are actually loaded; existence of a file alone proves nothing.
-- For classifiers, the author selects **one checkpoint per fold using highest AUC+F1**, moves and renames it into the expected inference location. RetinaNet also has explicit checkpoint selection; deformable networks use final checkpoints.
-- `CUDA_VISIBLE_DEVICES` and per-fold YAML GPU settings can silently differ.
-- The original `train_simple.sh` runs one InceptionResNetV2 classifier and five deformable relation networks; the README reports **0.253 on Stage 2 private leaderboard**. This is a lower-complexity target, not a guarantee of the same result.
-- Suspected historical script defects or dependency incompatibilities must be verified at a pinned upstream commit before applying fixes. Keep patches separate and recorded.
+## 3. 第一名重現流程的關鍵陷阱
 
-### Pretrained weights: priority investigation
+以下整理自原作者 README 與公開流程，執行前仍應將所使用的上游 Git Commit 固定下來：
 
-Distinguish **(a)** NIH15 chest-X-ray-pretrained classifier weights, **(b)** detector backbone initialization such as ResNet-101, and **(c)** final RSNA-trained checkpoints. Check actual filenames, framework load messages, layer match and SHA256 against the exact version used by the chosen script. Do **not** substitute ImageNet weights silently.
+- **訓練使用 Stage 1，而不是直接將新增的 Stage 2 資料全數用來訓練。** 原作者的順序是下載競賽資料，執行 `python src/etl/0_Stage1Filter.py`，再執行 `sh prepare_data.sh`。
+- 歷史軟體環境包括 Python 2.7、Keras 2.2.0、CUDA 8.0、cuDNN 6.0，以及用於 Deformable Networks 的 MXNet `mxnet-cu80==1.3.0`。改用現代套件是**另一個實驗條件**，不能直接視為完全照原始方法重現。
+- `SETTINGS.json` 會影響資料路徑；灰階影像模型設定與 `.keras/keras.json` 也可能影響執行行為。
+- 作者提供約 **22 GB** 的套件，包含**最終訓練權重與預訓練權重**。檔案存在不代表模型真正成功載入；需要檢查載入紀錄與 Layer 對應。
+- Classifier 必須按照**每個 Fold 最高 AUC+F1** 選取一個 Checkpoint，移動並改名至推論預期的位置。RetinaNet 另有明確的 Checkpoint 選擇方式，Deformable Networks 則使用最後的 Checkpoints。
+- `CUDA_VISIBLE_DEVICES` 及每個 Fold 的 YAML GPU 設定可能不一致，導致執行行為偏離預期。
+- 原作者的 `train_simple.sh` 使用一個 InceptionResNetV2 分類器及五個 Deformable Relation Networks；其 README 記載 Stage 2 Private Leaderboard 約為 **0.253**。它是較簡化的重現目標，**不保證**重新訓練後會得到相同分數。
+- 若懷疑舊版 Script 有 Bug 或套件不相容，必須先對照**固定的上游 Commit** 驗證，再將修補以獨立 Patch 記錄；不可默默更改原始條件。
 
-Pretrained-weight impact is a **hypothesis**. Compare NIH15 versus ImageNet (or random initialization) only for the **same classifier architecture**, same fold and same training procedure; never compare a classifier AUC directly to detector mAP.
+### 優先調查：Pretrained Weights
 
-## 4. Metric and dataset integrity
+必須區分以下三類權重：
 
-- **Kaggle target metric:** competition-specific average precision averaged across specified IoU thresholds for detection boxes; use the official evaluation description / faithfully ported implementation.
-- **Classifier diagnostics:** ROC AUC and F1 (and class balance). These are *not* the Kaggle detection score.
-- **Do not equate:** local validation / OOF results, Stage 1 leaderboard and Stage 2 private leaderboard.
-- **Freeze dataset lineage:** source archive identifiers, image count, annotation count, Stage 1 filter, DICOM-to-image processing, grayscale/channel order, normalization, resizing, augmentation, patient/ID grouping, and every train/validation/test split.
-- Persist a split manifest and hashes. Avoid patient-level leakage; keep validation/test isolated from weight fitting and threshold tuning.
-- Log confidence threshold, NMS, IoU thresholds, box format, box resizing/shrinking and ensemble weights. A postprocessing difference may dominate apparent training improvements.
+1. **NIH15**：胸部 X 光資料預訓練的 Classifier 初始權重。
+2. **Detector Backbone 初始權重**：例如 ResNet-101。
+3. **Final RSNA Checkpoints**：作者完成 RSNA 訓練後提供的權重。
 
-## 5. Staged experiment plan (24-hour full-run constraint)
+應核對實際檔名、完整路徑、SHA256、框架的 Weight Loading Log、Layer 是否吻合，以及 Script 所指定的檔案版本。**不可在未記錄情況下，以一般 ImageNet 權重代替 NIH15。**
 
-**Rule:** no new full-day experiment until the zero-training audit and small diagnostic tests pass.
+「預訓練權重造成分數差異」目前仍是**假設**。NIH15、ImageNet 與 Random Initialization 的比較，必須固定**相同 Classifier Architecture、同一 Fold、相同訓練程序**；不可直接拿分類 AUC 與偵測 mAP 互相比較。
 
-| ID | Type | Change / procedure | Required evidence | Gate |
+## 4. 評分方法與資料完整性
+
+- **競賽主要指標：** RSNA 競賽針對偵測 Bounding Boxes 定義的 Average Precision，並以指定的多個 IoU 門檻計算；應使用官方定義或經驗證等價的實作。
+- **Classifier 診斷指標：** ROC AUC、F1 和正負樣本比例。這些**不是**競賽 Detection Score。
+- **不可混用：** 本地 Validation、Out-of-Fold（OOF）、Stage 1 Leaderboard、Stage 2 Private Leaderboard。
+- **固定 Dataset Lineage：** 原始資料版本、影像數與標註數、Stage 1 篩選、DICOM 轉換、灰階及 Channel 順序、Normalization、Resize、Augmentation、Patient／ID 分組、所有訓練／驗證／測試 Split。
+- 保存 Split Manifest 與 Hash，避免同一病人的資料跨越訓練及驗證區而造成 Data Leakage；不可使用最終測試集調整模型或 Threshold。
+- 記錄 Confidence Threshold、NMS、IoU 門檻、Box Format、Box Resize／Shrink、Ensemble Weights。Post-processing 不一致可能比 Training 改動更影響分數。
+
+## 5. 分階段實驗計畫（每次完整訓練約 24 小時）
+
+**執行原則：未完成免訓練稽核及小規模診斷之前，不啟動新的全天完整 Training。**
+
+| 實驗 | 成本 | 操作內容 | 必須保留的證據 | 通過條件 |
 | --- | --- | --- | --- | --- |
-| E0 | No training | Score the existing trained model again with a frozen evaluation script | predictions, exact metric, eval commit, split hash | Score is deterministic for a fixed checkpoint |
-| E1 | No training | Run author's **final** checkpoints through the same compatible inference/evaluation path | reference output and differences by image | If reference fails, debug data/inference/metric first |
-| E2 | No training | Audit Stage 1 filtering, folds, initial weight provenance, SHA256, environment and upstream scripts | manifest + diff report | No unexplained mismatch |
-| E3 | Tiny fit | Overfit a fixed tiny subset (e.g., 16-32 images), no stochastic augmentation | loss, gradients, predictions | Pipeline learns; otherwise fix labels/loss/optimizer |
-| E4 | Short fit | Train one model on one fold for a small **fixed step budget** | loss curves, AUC/F1 or AP, GPU/throughput | Stable loss/metrics and checkpoints |
-| E5 | 1 full run (~24h) | Reproduce **one frozen baseline**, no changes | run manifest, best checkpoint, validation predictions | Valid and comparable baseline |
-| E6 | 1 full run (~24h) | Change **only one** selected hypothesis (e.g., pretrained init), keep E5 fixed otherwise | paired score/curves, exact config diff | Hypothesis supported/refuted |
-| E7 | Later full run(s) | Repeat the promising setting with different controlled seeds | score distribution | Quantify run-to-run variation |
+| **E0** | 無須訓練 | 以固定的 Evaluation Script 重新評分現有模型 | Predictions、Metric 實作、Evaluation Commit、Split Hash | 同一 Checkpoint 可重複得到一致分數 |
+| **E1** | 無須訓練 | 使用作者的**最終 Checkpoints** 執行相容的推論及評估 | Reference Predictions、逐張差異 | 若不符，先查資料／推論／Metric |
+| **E2** | 無須訓練 | 稽核 Stage 1 篩選、Fold、初始權重來源、SHA256、環境及原始 Scripts | Manifest、差異報告 | 無未解釋的設定不一致 |
+| **E3** | 極小規模訓練 | 固定少量影像（例如 16–32 張），關閉隨機 Augmentation，執行 Overfit Test | Loss、Gradients、Predictions | 確認模型能學習；否則檢查 Labels／Loss／Optimizer |
+| **E4** | 短程訓練 | 只訓練一個 Model、一個 Fold、固定少量 Optimizer Steps | Loss Curves、AUC／F1 或 AP、GPU 吞吐量 | Loss、Metric 和 Checkpoints 行為合理 |
+| **E5** | 約 24 小時 | 完整訓練**一個固定且未修改的 Baseline** | Run Manifest、最佳 Checkpoint、Validation Predictions | 建立可信且可比較的 Baseline |
+| **E6** | 約 24 小時 | 在 E5 的基礎上**只改一個變因**，如 Pretrained Initialization | 成對分數與曲線、完整 Config Diff | 能支持或否定指定假設 |
+| **E7** | 後續完整訓練 | 對有希望的設定使用其他受控 Seed 重複實驗 | 分數分布與波動 | 量化 Run-to-Run Variance |
 
-**Budget policy:** E0-E2 consume no training budget; E3-E4 use only a small, capped fraction of a full training run, measured on the real GPU. E5-E7 each need explicit justification. An early-loss advantage alone is **not** evidence of superior final mAP.
+**GPU 成本管理：** E0–E2 不耗 Training 時間；E3–E4 僅使用少量且預先設上限的 GPU 預算，實際時間依硬體測量。E5–E7 每次都要有明確的研究問題與啟動理由。**早期 Loss 較低，不代表最終 mAP 較高。**
 
-**Checkpoint-based decision tree:**
-1. Author final checkpoints + reference evaluation **fail** -> investigate data version, preprocessing, inference, threshold/NMS, box transforms, and metric.
-2. Author checkpoints **match**, own model does not -> investigate init/pretraining, split, actual steps, optimizer/LR, seed, train-time augmentation, failed folds, checkpoint choice.
-3. Own validation score matches but private LB does not -> investigate dataset shift, metric equivalence, annotation policy and postprocessing; do not invent a hidden-test ground truth.
+### 依 Checkpoint 結果判斷排查方向
 
-## 6. Controlled ablation (after E0-E4)
+1. **作者 Final Checkpoints + 原始 Evaluation 無法吻合：** 優先查 Dataset Version、Preprocessing、Inference、Threshold／NMS、Bounding Box 轉換與 Metric。
+2. **作者 Checkpoints 可以吻合，但自己 Training 的模型不行：** 優先查 Pretrained Initialization、Split、實際訓練 Steps、Optimizer／LR、Seed、Augmentation、失敗的 Folds 及 Checkpoint 選擇。
+3. **自己的 Validation 分數吻合，但 Private Leaderboard 不吻合：** 檢查 Dataset Shift、Metric 實作差異、標註政策及 Post-processing；不能假設知道未公開測試集的真值。
 
-**H1: Pretraining causes the first-place reproduction gap.**
+## 6. 控制變因實驗（E0–E4 通過後執行）
 
-| Arm | Same model | Initialization | Fixed across arms |
+**假設 H1：Pretrained Initialization 是第一名模型無法重現的關鍵原因。**
+
+| 組別 | 模型 | 初始化方式 | 其餘固定條件 |
 | --- | --- | --- | --- |
-| A (canonical) | Chosen first-place classifier | Original NIH15 checkpoint | Split, architecture, image preprocessing, steps, batch size, optimizer, schedule, augmentation, seed, eval |
-| B | Same classifier | ImageNet initialization | Exactly as A except initialization |
-| C (optional) | Same classifier | Random initialization | Exactly as A except initialization |
+| **A（原始 Baseline）** | 選定的第一名 Classifier | 原作者 NIH15 Checkpoint | Split、Architecture、Preprocessing、Training Steps、Batch Size、Optimizer、LR Schedule、Augmentation、Seed、Evaluation |
+| **B（比較組）** | 與 A 完全相同 | ImageNet Initialization | 除初始權重外，其餘全部與 A 相同 |
+| **C（選用）** | 與 A 完全相同 | Random Initialization | 除初始權重外，其餘全部與 A 相同 |
 
-First run a short, equal-step feasibility experiment to confirm loading and comparable gradients. Commit to full training only if the audit is complete. Prefer **paired seed and identical split** to isolate initialization; repeat on additional seeds after a credible baseline exists. An arm must not accidentally resume from another arm's checkpoint.
+先在相同 Training Steps 下執行短程測試，確認權重成功載入、Gradient 正常，再視必要性進行完整 Training。儘量使用**相同 Split 與配對 Seed（Paired Seed）**隔離權重差異；可信 Baseline 成立後，再增加不同 Seed 估計波動。
 
-## 7. Minimum run manifest and artifacts
+**禁止** B 或 C 不小心從 A 的 Checkpoint Resume，否則變因控制失效。
 
-For **every** run, record:
-- `run_id`, UTC start/end, owner, goal/hypothesis and expected decision.
-- Repository URL, Git commit, dirty diff / local patches, container image digest, Python/framework/CUDA/cuDNN/driver/GPU versions.
-- Dataset version + annotation checksum, patient IDs and fold/split manifest checksum.
-- Architecture, full initialization path + SHA256, loading logs and missing/unexpected weight keys.
-- Seed(s), reproducibility flags, batch size, accumulation, optimizer, LR schedule, total optimizer steps, image size, augmentation and precision.
-- Loss curves, validation metrics at **every checkpoint**, checkpoint-selection rule, selected checkpoint hash and inference predictions.
-- Inference/evaluation commit, score and NMS/threshold/box settings.
-- Time, GPU utilization and any failure/early exit; never infer successful completion from shell return alone.
+## 7. 每次實驗必須保存的紀錄與產物
 
-Recommended *future* artifact layout (not created by this documentation update):
+每個 Run 都應保存：
+
+- `run_id`、UTC 開始／結束時間、負責人、實驗目的、假設與預期決策。
+- Repository URL、Git Commit、未提交的 Diff／Patch、Container Image Digest、Python／Framework／CUDA／cuDNN／Driver／GPU 版本。
+- Dataset 版本與 Annotation Checksum、Patient IDs、Fold／Split Manifest Checksum。
+- Model Architecture、初始化權重完整路徑及 SHA256、載入 Log，以及 Missing／Unexpected Weight Keys。
+- Seed、Reproducibility Flags、Batch Size、Gradient Accumulation、Optimizer、LR Schedule、總 Optimizer Steps、Image Size、Augmentation、Precision。
+- Loss Curves、**各個 Checkpoint 的 Validation Metrics**、Checkpoint Selection Rule、所選 Checkpoint Hash、Inference Predictions。
+- Inference／Evaluation 的 Commit、Score、NMS／Threshold／Bounding Box 設定。
+- Wall-clock Time、GPU 利用率、失敗及提前終止資訊；不能只因 Shell Script 執行完畢就認定所有模型成功訓練。
+
+以下為**建議的未來目錄結構**，本次文件更新不建立這些實驗檔案：
 
 ```text
 experiments/
@@ -122,22 +137,24 @@ experiments/
   E5-canonical/
     manifest.yaml
     metrics.json
-    checkpoints/       # large binary files: external storage, not ordinary Git
+    checkpoints/       # 大型權重放外部儲存，不直接提交一般 Git
     logs/
 ```
 
-Never commit Kaggle DICOM data, large model weights, credentials, or patient-identifiable metadata into this documentation repository. Prefer checksums and storage references.
+**資料安全：** 不要將 Kaggle DICOM 原始資料、大型模型權重、憑證或可識別病人的中繼資料提交到本文件 Repository；使用 Checksum 與外部儲存位置參照即可。
 
-## 8. Immediate next actions / acceptance checklist
+## 8. 立即可執行的下一步與驗收清單
 
-- [ ] Find the user's previous training logs, saved checkpoints, commands and reported score; **do not retrain**.
-- [ ] Pin first-place upstream commit and identify the **exact** model and script previously used (full ensemble vs `train_simple.sh`; classifier vs detector).
-- [ ] Confirm GPU + driver/runtime; verify original pretrained weights *actually loaded*, with SHA256 and layer-count checks.
-- [ ] Produce Stage 1/split/annotation manifest and an evaluation-only smoke test.
-- [ ] Execute E0 and, if weights/data available, E1. Record precisely which metric is being compared.
-- [ ] Execute E3/E4 only after the no-training checks; prioritize one fold/model.
-- [ ] Approve a 24-hour E5 run only with a complete manifest and an explicit expected decision.
+- [ ] 尋找上一次實驗的 Training Logs、Checkpoints、執行 Commands 及實際 Score；**先不要重新訓練**。
+- [ ] 固定第一名上游 Git Commit，確認上次使用的是**哪個模型與 Script**（完整 Ensemble 或 `train_simple.sh`；Classifier 或 Detector）。
+- [ ] 確認 GPU、Driver 與 Runtime；以 SHA256、Weight Loading Log、Layer 對應驗證**原始 Pretrained Weights 確實載入**。
+- [ ] 建立 Stage 1／Split／Annotation Manifest，完成無須 Training 的 Evaluation Smoke Test。
+- [ ] 執行 E0；若作者權重及資料可用，再執行 E1。記錄比較的究竟是哪一種 Metric。
+- [ ] 前述驗證通過後，再執行 E3／E4；先專注一個 Fold 與一個 Model。
+- [ ] 只有具備完整 Manifest 與明確判斷目標，才核准約 24 小時的 E5 Training。
 
-## 9. Current evidence status
+## 9. 目前證據與執行狀態
 
-This README captures the discussion and verified *public* upstream workflow only. The local RSNA repository initially contained only a two-line README; no existing training scripts, datasets, checkpoints, logs, Dockerfiles, or prior evaluation results were present here when the plan was written. **No successful independent training reproduction or verified local result is claimed.**
+這份 README 目前僅記錄本次討論及**公開可核對的上游流程**。建立計畫時，這個 RSNA 本地 Repository 原先只有兩行 README，並沒有可供檢驗的既有 Training Scripts、Dataset、Checkpoints、Logs、Dockerfile 或過往評估結果。
+
+**目前不宣稱已成功獨立重現第一名的訓練或分數，也不宣稱 E0–E7 已執行。**
