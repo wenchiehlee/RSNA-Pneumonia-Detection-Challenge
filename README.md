@@ -164,6 +164,7 @@ experiments/
 
 ## 8. 立即可執行的下一步與驗收清單
 
+- [ ] **P0：完成 Kaggle 存取與資料下載修復**，按第 10 節驗證競賽存取、檔案完整性與 Stage 1 IDs；修復前不可啟動正式 Training。
 - [ ] 尋找上一次實驗的 Training Logs、Checkpoints、執行 Commands 及實際 Score；**先不要重新訓練**。
 - [x] 固定第一名上游 Git Commit：`i-pan/kaggle-rsna18` 的 `master` 在本次稽核時指向 `2db498fe99615d935aa676f04847d0c562fd8e46`。另核對遠端上次使用的自訂 Script 與實際停在哪個步驟。
 - [x] 確認遠端 GPU、Driver 與 Runtime；結果記錄於第 9 節。
@@ -197,3 +198,91 @@ experiments/
 - 因沒有可稽核的權重檔與成功載入紀錄，目前無法計算該次 Pretrained Weights 的 SHA256、比對載入／缺漏 Layer，或宣稱原始 Pretrained Weights 確實載入。
 
 **目前結論：** 可確認遠端硬體與 Runtime，並可確認上次自訂 Script 在資料下載階段失敗；尚未驗證 pretrained weights 載入，也未執行 E0–E7 或重現第一名的訓練與分數。後續應先修復資料下載與存取，再保存權重 hash、完整載入 log（包括 missing／unexpected keys）及 Layer 對應結果，才進入訓練驗證。
+
+## 10. P0：修復 Kaggle 認證、競賽授權與資料下載
+
+**範圍：** 遠端訓練主機 `/home/rstudio/CV-proj` 的 RSNA 資料取得流程。目前**只記錄修復方案，尚未實際修復 Kaggle 權限或下載資料**。不得將資料下載成功與 Training 成功混為一談。
+
+### 10.1 已觀察到的兩個不同錯誤
+
+| 問題 | 既有 Log 證據 | 判讀與優先動作 |
+| --- | --- | --- |
+| CLI 參數不相容 | `--unzip` 不被接受 | 先確認當前版本 `kaggle competitions download --help`；下載與解壓分開處理，不假設 CLI 支援 `--unzip` |
+| API 認證失敗 | `401 Unauthorized` | 檢查執行身份、有效 Credential 與 Kaggle 競賽授權；不能僅憑 401 斷定舊競賽無法存取 |
+
+**401** 通常表示請求認證未通過；即使認證成功，還需要確認目前帳號已在 Kaggle 網頁接受 RSNA 競賽規則，否則可能遇到競賽存取限制。要以實際 API 回應確認，不預設回傳狀態碼必定是 403。
+
+### 10.2 安全且不下載資料的前置檢查
+
+在**與 `mega_autorun.sh` 相同的 Linux 使用者、環境與 HOME** 執行：
+
+```bash
+whoami
+python -m pip show kaggle
+kaggle --version
+kaggle competitions download --help
+```
+
+只檢查 Credential 是否存在，**不要輸出 Token、密碼或完整憑證檔**：
+
+```bash
+python - <<'PY'
+import os
+from pathlib import Path
+print("HOME:", Path.home())
+for name in ("KAGGLE_API_TOKEN", "KAGGLE_USERNAME", "KAGGLE_KEY"):
+    print(name, "configured" if os.environ.get(name) else "not set")
+for name in ("access_token", "kaggle.json"):
+    path = Path.home() / ".kaggle" / name
+    print(name, "exists" if path.is_file() else "missing")
+PY
+```
+
+上述結果僅代表**存在某個設定**，並不證明 Token 有效。也應確認執行腳本沒有切換成另一個 HOME，並避免在執行紀錄中留下 Secret。
+
+### 10.3 認證修復與競賽授權
+
+1. 由有權限的人在 [Kaggle API 設定](https://www.kaggle.com/settings/api) 建立／更新所需 Credentials，並在 [RSNA 競賽資料頁](https://www.kaggle.com/competitions/rsna-pneumonia-detection-challenge/data) 確認已接受競賽規則。
+2. 依**實際 Kaggle CLI 版本**選用官方支援的認證方式，例如新版 `KAGGLE_API_TOKEN`／`~/.kaggle/access_token`，或相容舊版的 `~/.kaggle/kaggle.json`。設定權限為僅擁有者可讀，例如 `chmod 600`；不可將檔案內容加入 Git 或執行 Log。
+3. 若需升級 Kaggle CLI，**另建資料下載用的獨立虛擬環境**，不要直接升級現有 PyTorch／CUDA 模型訓練環境。
+4. 使用不涉及模型訓練的查詢測試競賽資料可見性：
+
+```bash
+kaggle competitions files -c rsna-pneumonia-detection-challenge
+```
+
+此命令成功後才開始下載。若仍是 401，先檢查登入身份／Token 有效性；若出現權限或條款錯誤，回到 Kaggle 網頁確認該帳號的競賽權限。**不要求任何人在聊天、Issue 或 README 中提供 Token。**
+
+### 10.4 下載及資料完整性驗證
+
+確認 CLI 與可用磁碟空間後，以其 `--help` 實際支援的參數下載，避免不相容的 `--unzip`：
+
+```bash
+mkdir -p ~/rsna-download
+kaggle competitions download \
+  -c rsna-pneumonia-detection-challenge \
+  -p ~/rsna-download
+ls -lh ~/rsna-download
+```
+
+下載成功後另行驗證壓縮檔可解開、DICOM 與 CSV 檔案存在、檔案數量及內容完整；**不能只檢查 Exit Code 或檔案存在就視為成功**。應保存來源、下載時間、檔案大小及 SHA256。
+
+接著以原作者的 `src/etl/stage_1_patientIds.txt` 作為比對基準（**25,684 個不重複 IDs**），核對原始 DICOM 與 CSV 的 Patient IDs：缺少、額外及不重複 ID 數量。請注意 `0_Stage1Filter.py` **會覆寫標註 CSV**，所以要先保留原始檔再執行。Stage 1 IDs 的比對與 10-Fold Split 查核必須在任何 24 小時 Training 前完成。
+
+### 10.5 Data Acquisition 與 Training 階段隔離
+
+建議將 `mega_autorun.sh` 拆為明確的兩個 Gate（**目前是設計要求，不表示已修改 Script**）：
+
+- **Data Acquisition Gate：** 有效認證 → 競賽檔案可列出 → 下載成功 → 解壓及資料完整性驗證 → Stage 1 IDs／標註驗證。
+- **Training Gate：** 只有資料 Gate 全部通過，且 Pretrained Weights／Config／Checkpoint 設定已稽核，才允許啟動 Training；若下載或檢核失敗必須非零退出，禁止後續流程繼續執行。
+
+### 10.6 P0 驗收條件（全部通過才可標記完成）
+
+- [ ] 已核對執行身份、HOME、Kaggle CLI 版本與可用參數。
+- [ ] 已驗證 Kaggle Credential 有效、競賽授權成立；沒有洩露 Secret。
+- [ ] `kaggle competitions files` 可正確列出 RSNA 競賽檔案。
+- [ ] RSNA DICOM、標註資料成功下載且解壓與完整性驗證通過，並有檔案 Manifest／SHA256。
+- [ ] Stage 1 Patient IDs 與原作者清單完成集合比較，且差異已解釋；後續 Fold／Annotation 稽核有可重複使用的資料。
+- [ ] 資料失敗時 Training 不會誤啟動，且錯誤會記錄並正確停止。
+
+**目前 P0 狀態：未完成。** 此節為操作 Runbook，不構成下載、授權修復或實驗成功的證據。
