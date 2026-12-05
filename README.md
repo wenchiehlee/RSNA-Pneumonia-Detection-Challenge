@@ -4,6 +4,12 @@
 
 > **文件狀態（2026-12-05）**：本 README 記錄討論結論與實驗計畫。本次文件更新**沒有**執行訓練、推論、Checkpoint 稽核或分數驗證。
 
+### Model 1 + Model 2：Agent 協作 Roadmap（最新執行入口）
+
+**[Model 1 / Model 2 重現、統一 Benchmark 與 Agent 協作 Roadmap](docs/roadmaps/MODEL1_MODEL2_EXECUTION_ROADMAP.md)** — 含任務 ID、前三項 P0 優先工作、後續 Golden Baseline／2×2 消融、完成 Gate、跨 Agent 回報格式與 Git 協作規則。
+
+**前三項依序**：① 修正官方等價 Evaluation 與無資料洩漏的評估集；② 重現冠軍 Model 1 並與我們的 Model 1 比較；③ 固定 Model 1，公平比較 FPN v2、ResNet-101 與冠軍 Model 2。**禁止直接啟動完整 Training**；請執行 Agent 先從 `RSNA-P0-01` 開始，回報證據／測試，交給 Reviewer 驗收。
+
 ### Agent 待辦：Dataset 與 Evaluation 一致性稽核（P0）
 
 **[RSNA Dataset & Evaluation Consistency Audit：完整檢查問題、證據要求、交付表格與驗收條件](docs/audits/RSNA_DATASET_EVALUATION_AUDIT.md)**
