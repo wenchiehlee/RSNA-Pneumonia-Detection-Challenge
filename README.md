@@ -165,10 +165,11 @@ experiments/
 ## 8. 立即可執行的下一步與驗收清單
 
 - [ ] **P0：完成 Kaggle 存取與資料下載修復**，按第 10 節驗證競賽存取、檔案完整性與 Stage 1 IDs；修復前不可啟動正式 Training。
-- [ ] 尋找上一次實驗的 Training Logs、Checkpoints、執行 Commands 及實際 Score；**先不要重新訓練**。
+- [x] 找到封存的 Training Logs、Checkpoints 與部分執行 Commands（`/Users/computer_vis`）。
+- [ ] 找到官方 Kaggle Leaderboard Score 並確認其對應 Submission；現有資料只有本地 Validation 指標與 Submission CSV。
 - [x] 固定第一名上游 Git Commit：`i-pan/kaggle-rsna18` 的 `master` 在本次稽核時指向 `2db498fe99615d935aa676f04847d0c562fd8e46`。另核對遠端上次使用的自訂 Script 與實際停在哪個步驟。
 - [x] 確認遠端 GPU、Driver 與 Runtime；結果記錄於第 9 節。
-- [ ] 取得成功訓練產物與 Pretrained Weights 後，記錄 SHA256、Weight Loading Log，並核對 Layer 對應，以驗證**原始 Pretrained Weights 確實載入**。上次流程未進入訓練，目前尚無可驗證的權重與載入紀錄。
+- [ ] 取得原始 Pretrained Weight 檔後，記錄其 SHA256、Weight Loading Log，並核對 Layer 對應。封存資料已有訓練 Checkpoint 與部分初始化證據，但原始 ImageNet／COCO 權重的完整 SHA256 及 missing／unexpected Layer 記錄仍缺。
 - [ ] 建立 Stage 1／Split／Annotation Manifest，完成無須 Training 的 Evaluation Smoke Test。
 - [ ] 執行 E0；若作者權重及資料可用，再執行 E1。記錄比較的究竟是哪一種 Metric。
 - [ ] 前述驗證通過後，再執行 E3／E4；先專注一個 Fold 與一個 Model。
@@ -187,17 +188,32 @@ experiments/
 
 ### 上次執行判定
 
-`log_mega.txt` 顯示上次啟動的是**自訂流程 `mega_autorun.sh`**，不是第一名上游的 `train.sh` 完整 Ensemble，也不是 `train_simple.sh`。該自訂流程預定執行 NIH pretraining、10-fold classifier fine-tuning，以及 FPN v2 和 ResNet-101 detector 訓練；這是腳本安排，不代表這些訓練實際執行。
+封存資料位於本機 `/Users/computer_vis`，未複製大型 Dataset 或 Checkpoints 到本 Repository。證據顯示有多次**自訂 PyTorch 實驗**，不是第一名上游的完整 `train.sh` 或 `train_simple.sh`：
 
-實際執行在 RSNA 資料下載階段停止：第一次 Kaggle CLI 不接受 `--unzip` 參數；重試時 Kaggle API 回覆 `401 Unauthorized`，下載 DICOM 數量為 0，接著 log 記錄 `ERROR: RSNA download failed`。因此沒有證據顯示 NIH pretraining、classifier fine-tuning、detector training 或 inference 曾開始。
+- `log_cls5fold.txt` 對應 `train_cls_5fold.py`：InceptionResNetV2、5-fold classifier。各 Fold 最佳 Validation AUC 為 **0.8822、0.8745、0.8756、0.8787、0.8779**；每 Fold 的最佳模型已儲存為 `cls_irv2_fold{0..4}_best.pth`。
+- `log_det5fold.txt` 對應 `train_det_5fold_posonly.py`：Faster R-CNN ResNet-50 FPN v2、5-fold detector。各 Fold log 中最高的 `Kaggle≈` 值為 **0.4025、0.3714、0.4083、0.3986、0.3905**，並產生 `det_fpnv2_fold{0..4}_best.pth`。
+- `server_autorun_extended.sh` 記錄額外的 FPN detector seeds 123／456 與後續 10-classifier／15-detector ensemble 流程；`server_autorun_v2.sh` 則明確執行 ResNet-101 5-fold seed 42、seed 123，再執行 v3 inference。
+- `log_autorun_v2.txt` 記錄兩組 ResNet-101 5-fold 訓練完成，各 Fold 最佳 Validation mAP 分別為 **0.2335、0.2330、0.2403、0.2358、0.2384**（seed 42），以及 **0.2422、0.2413、0.2173、0.2452、0.2370**（seed 123）。推論 log 記錄載入 10 個 classifier 與 25 個 detector；外層 autorun 記錄 `ALL DONE`。不過 `log_infer_v3.txt` 本身只到 100/1544，應保留這項 log 不完整的限制。
+- `log_watchdog.txt` 與 `checkpoints/` 顯示另一個較新的 NIH pretraining／10-fold fine-tuning 流程至少跑到 fold 3；已有 `nih_pretrain_best.pth` 及 NIH classifier folds 0–2。現有記錄沒有顯示 10 folds 全部完成。
 
-### Pretrained Weights 證據狀態
+另一次遠端 `/home/rstudio/CV-proj/log_mega.txt` 的 `mega_autorun.sh` 嘗試確實在 Kaggle 下載失敗：第一次 CLI 不接受 `--unzip`，重試回覆 `401 Unauthorized` 且 DICOM 數量為 0。這是該次執行的結果，不能代表 `/Users/computer_vis` 封存的其他訓練也沒有執行。
 
-- 本次檢查在 `/home/rstudio/CV-proj`、`nih-chest-xrays` 及 PyTorch cache 中沒有找到 checkpoint／weight 檔案，也沒有找到對應的 NIH pretraining 或模型載入 log。
-- Detector 程式碼指定 TorchVision ImageNet `DEFAULT` 初始化（FPN v2）及 ResNet-101 pretrained backbone；classifier fine-tuning 程式預期載入 `nih_pretrain_best.pth`。但上次流程沒有執行到這些步驟，程式設定不能作為權重已成功載入的證據。
-- 因沒有可稽核的權重檔與成功載入紀錄，目前無法計算該次 Pretrained Weights 的 SHA256、比對載入／缺漏 Layer，或宣稱原始 Pretrained Weights 確實載入。
+目前找到的分數是本地 Validation 指標，**沒有找到可確認的官方 Kaggle Leaderboard Score**。`train_det_5fold_posonly.py` 將 `Kaggle≈` 定義為 holdout validation 上 IoU 0.40 至 0.75 的 AP 平均；它不是 Kaggle 伺服器回傳分數。資料夾中有多個 `submission_*.csv`，但未找到 Submission 對應的官方 Score 紀錄。
 
-**目前結論：** 可確認遠端硬體與 Runtime，並可確認上次自訂 Script 在資料下載階段失敗；尚未驗證 pretrained weights 載入，也未執行 E0–E7 或重現第一名的訓練與分數。後續應先修復資料下載與存取，再保存權重 hash、完整載入 log（包括 missing／unexpected keys）及 Layer 對應結果，才進入訓練驗證。
+### Pretrained Weights 與 Checkpoint 證據
+
+- `train_cls_5fold.py`、`pretrain_nih.py` 使用 `timm.create_model('inception_resnet_v2', pretrained=True, ...)`。這證明程式指定 timm 預訓練初始化；現有 classifier log 沒有記下來源權重的下載／載入鍵資訊，因此來源檔 SHA256 與 layer report 尚未確認。
+- `log_det5fold.txt` 有 TorchVision COCO Faster R-CNN FPN v2 權重下載紀錄（檔名 `fasterrcnn_resnet50_fpn_v2_coco-dd69338a.pth`，約 167 MB）；訓練程式使用 `FasterRCNN_ResNet50_FPN_V2_Weights.DEFAULT` 並成功產生 detector Checkpoints。這是 COCO detection 初始化的證據，不是第一名原始權重。
+- `train_det_r101_5fold.py` 指定 ImageNet1K V2 ResNet-101 backbone，且訓練完成並保存各 Fold Checkpoint；但 log 沒有列出實際載入鍵、原始檔 SHA256 或 missing／unexpected keys。
+- NIH fine-tuning 程式以 `pretrained=False` 建立相同 InceptionResNetV2，再呼叫 `model.load_state_dict(torch.load(NIH_CKPT, ...))`（strict 預設為 `True`）。`log_watchdog.txt` 有 folds 0–2 成功保存的紀錄，支持 NIH checkpoint 可按完整 state-dict 對應載入；不等同於原始 timm ImageNet 權重已完成 SHA／layer 稽核。
+- 封存 checkpoint 的 SHA256（這些是**訓練產物**，不是原始初始化權重）：
+  - `checkpoints/nih_pretrain_best.pth`: `c4cb3041f8dbaf5bdff697aaf2c5b09a09b46bc8eb533c22f977c4626c7fd5d1`
+  - `checkpoints/cls_irv2_nih_fold0_best.pth`: `5e0c8bb30f3e9f481f5e23042393afbbcaaa896246190a5a14a20db169438f37`
+  - `cls_irv2_fold0_best.pth`: `63124f90585703d2fbe0ec1a9e0188589f4ea1814cd0868ef8f08245001e3d5b`
+  - `det_fpnv2_fold0_best.pth`: `d4ccd6f36557b49c5bbb8e8de639333e02fa3c6b8a8ebe86af8f37fe019a921d`
+  - `det_r101_fold0_best.pth`: `b0bb55aa8c7163bea41e54a3325afaa1481edee9ed5918ff7a9881661b6a9e97`
+
+**目前結論：** 已找到真正完成的自訂訓練、Validation 指標、Checkpoint 與部分 pretrained 使用證據；上游第一名仍未重現。原始 ImageNet／COCO 權重完整 SHA256 與明確 layer load report 尚未取得；官方 Kaggle Score 也未找到。先前 `log_mega.txt` 的 Kaggle 下載錯誤只適用於那次遠端 run。
 
 ## 10. P0：修復 Kaggle 認證、競賽授權與資料下載
 
