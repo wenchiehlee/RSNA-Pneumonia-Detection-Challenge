@@ -2,6 +2,8 @@
 
 > 狀態：**待稽核（Open）**；建立日期：2026-12-05。這是任務規格，不代表已驗證任何結論。
 > 目標：先重現 2018 Kaggle RSNA 冠軍，再在**可公平比較**的條件下尋求超越。此任務禁止啟動完整 Training。
+>
+> **Reviewer Feedback（2026-12-05）：見第 9 節。** 本次審查基準 Commit 為 `a1e3bd1`，其後尚未取得 Agent 稽核成果；Review 為待處理意見，不是稽核完成證據。
 
 ## 1. 背景與待釐清問題
 
@@ -95,3 +97,40 @@
 - 禁止重新訓練、重新下載完整資料集、覆寫原始 Dataset 或 Checkpoints；不得將 Kaggle Credentials、DICOM、病人資訊或大型權重提交到 Git。
 
 **結論門檻：** 在這份稽核完成前，`0.4083 > 0.25475` 只是一個**跨資料集／評分情境的數字比較**，不構成模型優於冠軍的證據。
+
+## 9. Reviewer Feedback（2026-12-05；審查基準 `a1e3bd1`）
+
+**Review 結論：Needs Evidence / Changes Requested。** 截至本次檢查，遠端 `main` 尚無後續 Agent 稽核 Commit；本節評的是**任務設計與證據缺口**，不是對尚未提交的 Agent 結論背書。不得把以下事項標為 `Verified`。
+
+### 9.1 必須先處理的 P0 問題（依順序）
+
+| 優先 | Review 意見 | Agent 具體交付物 | 判定條件 |
+| --- | --- | --- | --- |
+| **P0-1** | `posonly` 可能只影響 Training，也可能影響 Validation；不可由檔名下結論 | `train_det_5fold_posonly.py` 到 Dataset / sampler / evaluator 的完整呼叫鏈；各 Fold 的 Train / Val positive、negative、empty-GT 影像計數 | 有 source line + 真實 Dataset Manifest；明確說明 0.4083 分母有哪些影像 |
+| **P0-2** | Stage 1 vs Stage 2 來源不能靠 Script 名稱猜測 | 每一組 run 的 CSV / DICOM 根路徑、原始 file hash、Patient ID unique count、與上游 Stage 1 25,684 IDs 的 intersection / missing / extra | 實際輸入可追溯，並區分 Stage 2 擴充資料與 Stage 2 隱藏測試集 |
+| **P0-3** | `Kaggle≈` 必須證明與官方評分器等價 | evaluator 函式碼 line reference、空 GT / 假陽性 / IoU 邊界 mini-tests、逐張差異表 | 未通過等價檢驗前，維持 `Local Approximation — Not Official` |
+| **P0-4** | FPN v2 最佳 Fold 0.4083 是選擇後的峰值，不等同於 Ensemble / OOF | Fold × Epoch × checkpoint 成績來源、選模規則、OOF 預測是否存在 | 清楚區分 Best Fold、Mean of Best Folds、OOF 與 Private LB |
+| **P0-5** | 必須確認官方 Submit 真正存在且對應哪個權重 | Submission ID / 時間 / CSV hash / inference log / checkpoint manifest / Public-Private Score 對照 | 無法取得記錄時填 `Not Verified`，不把 `submission_*.csv` 視為已評分證據 |
+
+### 9.2 阻礙執行與需補強的地方
+
+1. **封存資料存取 Gate：** `/Users/computer_vis` 是 Mac 上的位置，非目前 NAS Docker 的已驗證路徑。Agent 先回報「可否讀取、透過何種已授權環境、確切根目錄」，不可因無法存取便把 `TBD` 當作零筆。若無存取權，明確標記 `Blocked: archive unavailable`。
+2. **實際 Run 與程式版本綁定：** 不能拿現存 Script 自動當作歷史執行版本。優先從 log 命令、配置、日期、git SHA、checkpoint metadata 證明 run 用的是哪份 source；無法核實者列為 `Inferred`。
+3. **Split Manifest 要可重算：** 輸出 Fold ID / Seed / patient ID 集合 hash / 每類樣本量。只提供整體影像張數不夠，也需處理 duplicate、patient-level leakage、正常影像與無 Box 影像。
+4. **Metric 要包含 Negative Case：** 比較 AP 聚合單位（per-image vs pooled）、沒有 GT 的處理、FP 影響、IoU 門檻、空 Submission、NMS / Confidence / Box Resize。寫明「差異出在哪行程式」，不能只附兩個分數。
+5. **同資料公平評估 Gate：** 有條件時先讓既有 FPN v2、ResNet-101 及冠軍參考權重使用*完全相同*的固定 Holdout 與 metric 重算；若無冠軍權重或無相同測試集，就不能宣稱 0.4083 超越 0.25475。
+6. **歷史跑次與 Kaggle 401 要分開：** `/home/rstudio/CV-proj` 的一筆 401 failed run，不能推翻 `/Users/computer_vis` 封存已完成 Training；也不能把兩組的 checkpoint / logs 誤配。
+
+### 9.3 建議 Agent 第一輪只交付的最小成果（無需 Training）
+
+- [ ] **A. Source Trace**：找出 `Kaggle≈` 真正的程式行號及 `posonly` 所在 filter；說明 Train / Val 是否各自排除 Negative，附一小段呼叫鏈。
+- [ ] **B. Dataset Counts**：至少對 0.4083 所在 Fold 列出 Train / Val unique IDs、Positive / Negative / Empty-GT 數量、資料來源及 manifest checksum。
+- [ ] **C. Metric Probe**：至少 5 類手工測試（TP、FN、FP、empty GT、duplicate box），提出官方等價或不等價的可驗證結論。
+- [ ] **D. Score Provenance**：從原始 Log 證實 0.4083 對應的 Fold、Epoch、Checkpoint 與計分資料；標示 `Best Fold Only`。
+- [ ] **E. Evidence Ledger**：上述每項皆寫 `Verified / Inferred / Unknown / Blocked`、來源路徑與行號、阻礙及下一步，不得補推測值。
+
+### 9.4 Reviewer 的完成門檻
+
+第一輪**只要先確認** 0.4083 的 Validation Population（尤其無病灶影像）與 Metric 實作，就能大幅縮小分數落差原因；其餘 Stage 1 / Stage 2 和官方 Submission 的稽核可接續完成。**不得在第一輪結果尚未產出前直接啟動全天 Training。**
+
+**目前狀態：Review Feedback 已寫入；Agent Audit 尚未完成。** 在獲得可追溯的實際證據前，不修正 0.4083 / 0.25475 這兩個已報告數字，但保留「不同評分情境、不可比較」標示。
