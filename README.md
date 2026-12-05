@@ -216,6 +216,12 @@ experiments/
 
 目前找到的分數是本地 Validation 指標，**沒有找到可確認的官方 Kaggle Leaderboard Score**。`train_det_5fold_posonly.py` 將 `Kaggle≈` 定義為 holdout validation 上 IoU 0.40 至 0.75 的 AP 平均；它不是 Kaggle 伺服器回傳分數。資料夾中有多個 `submission_*.csv`，但未找到 Submission 對應的官方 Score 紀錄。
 
+### Dataset / Evaluation 稽核結論（工作樹 commit `a1e3bd1`）
+
+`0.4083` 與第一名 Private LB `0.25475` **不能直接比較**，也不能據此說本地模型超越冠軍。稽核確認 FPN/R101 自訂 detector 使用 Stage 2 train（26,684 patients；其中 20,672 陰性），而上游第一名流程使用 Stage 1（25,684 IDs；全在 Stage 2 中，Stage 2 另多 1,000 IDs）。更關鍵的是，自訂 detector 每折 validation 僅含約 1,202 陽性 patients，排除所有陰性影像；FPN 的 `Kaggle≈` 是跨影像 pooled、confidence-ranked PR-area AP。Kaggle 官方則每張影像先以 `TP/(TP+FP+FN)` 計算 8 個 IoU 門檻的平均，再跨影像平均，且空 GT 影像仍納入。R101 log 的 `mAP` 實際是 pooled F1。`0.4083` 又是從五折與最多 20 epochs 選出的最高單一 validation 值。
+
+以上差異都已從程式、log 和本機資料 manifest 核實；**每項差異造成多少分數差距仍無法判定**。封存資料沒有能配對 `0.25475` 的 Kaggle submission receipt。完整 split counts、CSV SHA256、程式行號與待辦項目見[資料集與評分稽核報告](docs/audits/RSNA_DATASET_EVALUATION_AUDIT.md)。
+
 ### Pretrained Weights 與 Checkpoint 證據
 
 - `train_cls_5fold.py`、`pretrain_nih.py` 使用 `timm.create_model('inception_resnet_v2', pretrained=True, ...)`。這證明程式指定 timm 預訓練初始化；現有 classifier log 沒有記下來源權重的下載／載入鍵資訊，因此來源檔 SHA256 與 layer report 尚未確認。

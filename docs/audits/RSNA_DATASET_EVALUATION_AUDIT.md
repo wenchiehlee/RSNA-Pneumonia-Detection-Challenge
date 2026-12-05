@@ -1,6 +1,6 @@
 # RSNA Dataset & Evaluation Consistency Audit（Agent 任務）
 
-> 狀態：**待稽核（Open）**；建立日期：2026-12-05。這是任務規格，不代表已驗證任何結論。
+> 狀態：**部分完成（Partial）**；建立日期：2026-12-05。本次結論依據工作樹 commit `a1e3bd1`；官方 submission 對應、固定 holdout 重算及原始 pretrained 權重 SHA/layer 證據仍未完成。
 > 目標：先重現 2018 Kaggle RSNA 冠軍，再在**可公平比較**的條件下尋求超越。此任務禁止啟動完整 Training。
 >
 > **Reviewer Feedback（2026-12-05）：見第 9 節。** 本次審查基準 Commit 為 `a1e3bd1`，其後尚未取得 Agent 稽核成果；Review 為待處理意見，不是稽核完成證據。
@@ -58,34 +58,45 @@
 - [ ] 沒有官方評分證據者明確標示 **Not Verified**，不可把本地 `Kaggle≈` 標成 Private LB。
 - [ ] 只有**相同隱藏測試集 + 相同官方 Metric**，或**同一固定 Holdout + 完全相同的 Metric / Protocol**，才可宣稱模型 A 優於 B。
 
-## 7. Agent 必交成果（報告格式）
+## 7. 稽核成果
+
+### 7.0 已確認結論（2026-12-05）
+
+**`0.4083` 高於 `0.25475` 的原因無法歸因於單一因素；差距大小仍為 `Undetermined`。但已確認兩者不能直接比較：訓練資料版本、validation population、metric aggregation 和選模流程均不同。**
+
+- **Dataset（Verified）：** 自訂 detector 使用 Stage 2 train CSV 與 images。Stage 2 train 有 26,684 unique patients（6,012 有框陽性、20,672 無框／陰性）；上游 Stage 1 manifest 有 25,684 IDs，Stage 1 全包含於 Stage 2 train，intersection 25,684、Stage 1 missing 0、Stage 2 extra 1,000。Stage 2 test 有 3,000 張影像，與 train 無 ID 重疊。CSV SHA256：labels `bb40b7e956e9922a6b275ed4a158197568cf9ab618017d53db6159b1b624bb65`；detailed class info `c004c12dea2042cc23e3b848f65e8cb2e725799afaa90f13ee81f854bcc9614d`；sample submission `12317532c65ce2a92a31159fb84b3cc4deb7ab832f423a294d0ddbac5f309498`。未揭露任何 patient ID。
+- **FPN split/population（Verified）：** `/Users/computer_vis/train_det_5fold_posonly.py:54-61,159-174` 篩 `Target == 1` 且有框的 unique IDs，再以 `KFold(5, shuffle=True, random_state=seed)` 切分；train 和 validation 都使用同一陽性-only dataset。seed 42 每折 validation 1,202–1,203 IDs、negative validation images **0**；每折 train 4,809–4,810 IDs。每折都排除全部 20,672 個陰性患者。R101 同樣只用陽性 IDs（`train_det_r101_5fold.py:50-63,154-177`）。
+- **Metric（Verified mismatch）：** FPN `compute_map` / `compute_full_map`（`train_det_5fold_posonly.py:124-156`）採官方 8 個 IoU 門檻、confidence 排序與 one-to-one GT matching，但把所有 validation images 的 boxes pooled 後算 confidence-ranked PR-area AP；validation 也沒有空 GT images。Kaggle 官方規則定義每張 image、每個 IoU threshold 的分數為 `TP/(TP+FP+FN)`，先跨 8 個 threshold 平均，再跨 images 平均；沒有 GT 的影像若有預測得分 0，且仍納入平均。故 FPN 至少在公式及 aggregation/population 三處不等價。R101 `compute_map_at_iou`（`train_det_r101_5fold.py:117-152`）算 pooled F1 `2TP/(2TP+FP+FN)`，也不是官方公式。
+- **Selection（protocol verified, effect unknown）：** `0.4083` 是 seed-42 FPN 五折與每折最多 20 epochs 中挑出的單一最高 validation 值，Fold 3 / Epoch 8（`log_det5fold.txt:382-383,468`）。它不是 OOF ensemble score；反覆選 fold/epoch 帶來的 selection optimism 量值未知。
+- **Official score（Unknown）：** `0.25475` 目前只有任務記錄中的 Private LB 數字；封存資料有 submission CSV，但沒有可配對的官方 submission ID / score receipt，不能確認 CSV 對應這個分數。
+- **Pretrained weights（Partial）：** FPN script 指定 TorchVision COCO Faster R-CNN FPN v2 default weights，log 有下載記錄；R101 指定 ImageNet1K V2，classifier 指定 `timm` pretrained。當次下載原始權重 SHA256、實際 loaded/missing/unexpected keys 及 layer mapping 尚缺，不能宣稱已完整證明初始化權重逐層載入。
 
 ### 7.1 Dataset / Split Matrix
 
 | Model / Run | Raw Dataset / Hash | Train unique IDs | Val unique IDs | Negative Val Images | Split / Seed | Evidence | Status |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
-| FPN v2 5-fold | TBD | TBD | TBD | TBD | TBD | file:line / log | Unverified |
-| ResNet-101 seed 42 / 123 | TBD | TBD | TBD | TBD | TBD | file:line / log | Unverified |
-| InceptionResNetV2 | TBD | TBD | TBD | TBD | TBD | file:line / log | Unverified |
+| FPN v2 5-fold | Stage 2; labels SHA256 in 7.0 | 4,809–4,810 positive IDs/fold | 1,202–1,203 positive IDs/fold | 0 | KFold(5), seed 42 | `train_det_5fold_posonly.py:45-61,159-174`; `log_det5fold.txt:5-8` | Verified |
+| ResNet-101 seed 42 / 123 | Stage 2; same labels file | 4,809–4,810 positive IDs/fold | 1,202–1,203 positive IDs/fold | 0 | KFold(5), per-run seed | `train_det_r101_5fold.py:33-63,154-177`; `log_autorun_v2.txt` | Verified |
+| InceptionResNetV2 | Stage 2; same labels file | all 26,684 labels, stratified | about 5,337 IDs/fold (5-fold) | Included | StratifiedKFold(5), seed 42 | `train_cls_5fold.py`; `log_cls5fold.txt` | Verified; classifier only |
 | NIH Pretraining / Fine-tuning | TBD | TBD | TBD | TBD | TBD | file:line / log | Unverified |
 
 ### 7.2 Score Comparability Matrix
 
 | Model | Dataset / Eval Population | Metric Definition | Score | Official Kaggle? | Comparable to champion? | Evidence |
 | --- | --- | --- | ---: | --- | --- | --- |
-| Kaggle champion | Stage 2 Private Test | Official Detection AP | 0.25475 | Yes | Baseline | official leaderboard |
-| FPN v2 best fold | Local Validation (TBD IDs) | `Kaggle≈` (TBD code) | 0.4083 | No | **No, pending audit** | source / log TBD |
-| ResNet-101 best fold | Local Validation (TBD IDs) | mAP (TBD code) | 0.2452 | No | **No, pending audit** | source / log TBD |
+| Kaggle champion | Stage 2 Private Test | Official per-image `TP/(TP+FP+FN)` averaged over 8 IoUs, then images | 0.25475 | Reported yes; archived receipt unavailable | Reference only | official evaluation page; task record |
+| FPN v2 best fold | Stage 2 positive-only local fold (1,202 validation IDs) | Pooled confidence-ranked PR-area AP at 8 IoUs; no negatives | 0.4083 | No | **No** | `train_det_5fold_posonly.py:124-156,214-236`; `log_det5fold.txt:382-383,468` |
+| ResNet-101 best fold | Stage 2 positive-only local fold | Pooled F1 `2TP/(2TP+FP+FN)` averaged across 8 IoUs | 0.2452 | No | **No** | `train_det_r101_5fold.py:117-152`; `log_autorun_v2.txt` |
 | InceptionResNetV2 best fold | Local Validation | Classifier AUC | 0.8822 | No | **No, different metric** | source / log TBD |
 
 ### 7.3 必須明確回答
 
-1. **0.4083 與 0.25475 差距的原因，哪些有證據、哪些仍是推測？** 證據不足時直接寫 `Undetermined`。
-2. 是否能證實 Stage 1 與 Stage 2 混用／不同？請提供 ID 集合交集與差集。
-3. Validation 是否排除無病灶影像？若有，具體多少張、在哪一段程式發生？
-4. 評分器是否與 Kaggle 官方相符？有無可重現的反例（含空 GT）？
-5. 既有 Checkpoints 能否在**同一固定 Holdout** 零訓練重新評估？若缺資料，缺的是什麼？
-6. 是否能找回官方 Stage 2 Private LB 成績？若不能，指出存取障礙與下一步。
+1. **差距原因：** 已證實 Stage 2 vs Stage 1 data lineage、positive-only validation、pooled vs per-image AP、單 fold/epoch selection protocol 不同。各項對差距的因果貢獻是 `Undetermined`。
+2. **Stage 1 vs Stage 2：** 不同已證實。Stage 1 IDs 25,684 全包含於 Stage 2 train 26,684 IDs；intersection 25,684、Stage 1 missing 0、Stage 2 extra 1,000。Detector scripts 使用 Stage 2。
+3. **Negative validation：** FPN 與 R101 每折均排除全部 20,672 個陰性 IDs；各折僅 1,202–1,203 陽性 validation IDs。篩選位置：FPN 第 54–61 行，R101 第 51–63 行。
+4. **Scorer：** 不等價。官方每張圖、每個 IoU 的分數是 `TP/(TP+FP+FN)`，再平均 thresholds 與 images；空 GT image 若有預測得分 0 且納入平均。FPN 用 pooled confidence-ranked PR-area AP；R101 用 pooled F1。空 GT executable counterexample 尚未新增，但程式差異已證明不等價。
+5. **固定 holdout：** checkpoint 可望零訓練推論，但尚未實測。缺固定且含陽性/陰性的 holdout manifest、標籤/影像、官方等價 scorer、後處理設定及 checkpoint 對應程式版本；Kaggle Private Test 無法本地重算。
+6. **Official score：** `Unknown`。找到 submission CSV，未找到 Kaggle submission ID / official score receipt。需由有權限者取得 My Submissions 對應紀錄，不能從 CSV 推定。
 
 ## 8. 驗收標準與執行限制
 
