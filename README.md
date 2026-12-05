@@ -1,12 +1,14 @@
-# RSNA 肺炎偵測競賽：模型重現與實驗計畫
+# RSNA 肺炎偵測競賽：重現冠軍並超越第一名的研究計畫
 
-本專案作為 RSNA Pneumonia Detection Challenge 的研究工作區，重點是**模型可重現性（Reproducibility）**、訓練結果差異診斷與有限 GPU 成本下的實驗設計。
+本專案的**最終研究目標是超越 RSNA Pneumonia Detection Challenge 2018 第一名的競賽結果**。目前的第一步不是直接追分，而是**忠實重現第一名的訓練與評估結果**，建立可信、可比較的 Golden Baseline，再透過受控實驗驗證改進方法。訓練結果差異診斷、模型可重現性（Reproducibility）及 GPU 成本控制，都是達成最終目標的手段。
 
 > **文件狀態（2026-12-05）**：本 README 記錄討論結論與實驗計畫。本次文件更新**沒有**執行訓練、推論、Checkpoint 稽核或分數驗證。
 
 ## 1. 研究目標與目前問題
 
-**核心目標：** 在追求 Kaggle 最高分之前，先建立可重複執行、可稽核、可追蹤的 RSNA 2018 肺炎偵測實驗流程。
+**最終目標（Phase 2）：** 在與 2018 第一名**相同且可比較的資料版本、評分方法及測試條件**下，開發成績優於冠軍的偵測模型／Ensemble，並以可稽核的實驗結果證實改進。
+
+**當前目標（Phase 1）：** 先完整重現第一名的原始方法與結果，查清之前訓練分數不一致的原因，建立可重複執行、可稽核、可追蹤的 **First-place Golden Baseline**。**Phase 1 是必要里程碑，而不是研究終點。**
 
 ### 已知現況
 
@@ -16,12 +18,20 @@
 - 「Leaderboard 高分」、「程式碼公開」與「第三方可從頭重現訓練結果」是三件不同的事。
 - 必須保留過去訓練的 Logs 與 Checkpoints，優先確認差異發生在 Training、Inference、Evaluation Metric，還是資料及 Fold 分割。
 
-### 驗收標準
+### 階段驗收標準
+
+**Phase 1：重現第一名（目前優先）**
 
 1. 固定 Dataset、Split、Evaluation 程式及 Checkpoint 後，同一模型重複評分可得到一致的結果。
-2. 若取得作者的最終 Checkpoints，可在可比較的評估條件下重現其預期推論行為；是否能核對官方分數取決於測試標籤或 Leaderboard 是否仍可使用。
-3. 重新訓練前，已確認實際 Environment、Pretrained Weights、Training Steps 與 Checkpoint 選擇規則，且訓練過程完整記錄。
-4. 透過重複實驗量化不同 Seed 的波動；**不要求 GPU 模型權重逐位元相同**，也不混用 Validation 與 Private Leaderboard 分數。
+2. 以作者提供的 Final Checkpoints 驗證相同推論流程；若官方測試標籤／Leaderboard 可用，再對照原作者的競賽分數。
+3. 以第一名的原始環境、Pretrained Weights、Training Steps、Checkpoint 選取和 Ensemble 設定從頭訓練，得到與作者結果**在合理隨機波動範圍內接近**的結果，並留下完整證據。
+4. 透過不同 Seed 的實驗估計結果波動；不要求 GPU 權重逐位元相同，也不混用 Validation 與 Private Leaderboard 分數。若原始競賽測試無法重跑，需明確標示重現證據的限制，不能宣稱已重現官方成績。
+
+**Phase 2：超越第一名（Phase 1 通過後）**
+
+1. 在固定的第一名 Golden Baseline 上，逐項提出並驗證 Pretraining、Architecture、Augmentation、Loss、Post-processing 或 Ensemble 的改善假設。
+2. 僅使用**同一 Dataset、同一評估規則、同一獨立測試集**比較改進模型與第一名；不能拿不同 Split 的高分宣稱超越冠軍。
+3. 以獨立測試結果及多 Seed 的重複實驗支持優勢；除分數外，同步記錄推論／訓練成本與穩定性。
 
 ## 2. 參考實作與證據強度
 
@@ -89,6 +99,15 @@
 | **E5** | 約 24 小時 | 完整訓練**一個固定且未修改的 Baseline** | Run Manifest、最佳 Checkpoint、Validation Predictions | 建立可信且可比較的 Baseline |
 | **E6** | 約 24 小時 | 在 E5 的基礎上**只改一個變因**，如 Pretrained Initialization | 成對分數與曲線、完整 Config Diff | 能支持或否定指定假設 |
 | **E7** | 後續完整訓練 | 對有希望的設定使用其他受控 Seed 重複實驗 | 分數分布與波動 | 量化 Run-to-Run Variance |
+
+### Phase 1 完成後：超越第一名的改善研究
+
+E0–E7 主要用來**建立、驗證及重現冠軍 Baseline**，不是最終研究的全部。當 Phase 1 有可信的基準結果後，才開始 Phase 2 的改善實驗：
+
+1. 以同一 Evaluation Pipeline 比較 Pretraining、Backbone／Detector、資料增強、Loss、Post-processing 與 Ensemble 的候選方法。
+2. 每輪先提出一個明確假設，使用小規模實驗篩選，再將 GPU 預算投入有價值的完整 Training。
+3. 比較候選方法與**真正重現的第一名 Baseline**，以相同獨立測試集驗證是否超越；若 Stage 2 Private Leaderboard 已無法評估，須明確將結論限定為可取得的固定測試集。
+4. 保存改進幅度、不同 Seed 變異、執行成本與模型版本，確認成果不是偶然的單次最高分。
 
 **GPU 成本管理：** E0–E2 不耗 Training 時間；E3–E4 僅使用少量且預先設上限的 GPU 預算，實際時間依硬體測量。E5–E7 每次都要有明確的研究問題與啟動理由。**早期 Loss 較低，不代表最終 mAP 較高。**
 
