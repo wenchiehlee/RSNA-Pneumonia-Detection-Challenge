@@ -165,8 +165,8 @@ experiments/
 ## 8. 立即可執行的下一步與驗收清單
 
 - [ ] 尋找上一次實驗的 Training Logs、Checkpoints、執行 Commands 及實際 Score；**先不要重新訓練**。
-- [ ] 固定第一名上游 Git Commit，確認上次使用的是**哪個模型與 Script**（完整 Ensemble 或 `train_simple.sh`；Classifier 或 Detector）。
-- [ ] 確認 GPU、Driver 與 Runtime；以 SHA256、Weight Loading Log、Layer 對應驗證**原始 Pretrained Weights 確實載入**。
+- [x] 固定第一名上游 Git Commit：`i-pan/kaggle-rsna18` 的 `master` 在本次稽核時指向 `2db498fe99615d935aa676f04847d0c562fd8e46`。另核對遠端上次使用的自訂 Script 與實際停在哪個步驟。
+- [ ] 確認 GPU、Driver 與 Runtime；取得成功訓練產物後，以 SHA256、Weight Loading Log、Layer 對應驗證**原始 Pretrained Weights 確實載入**。
 - [ ] 建立 Stage 1／Split／Annotation Manifest，完成無須 Training 的 Evaluation Smoke Test。
 - [ ] 執行 E0；若作者權重及資料可用，再執行 E1。記錄比較的究竟是哪一種 Metric。
 - [ ] 前述驗證通過後，再執行 E3／E4；先專注一個 Fold 與一個 Model。
@@ -174,6 +174,25 @@ experiments/
 
 ## 9. 目前證據與執行狀態
 
-這份 README 目前僅記錄本次討論及**公開可核對的上游流程**。建立計畫時，這個 RSNA 本地 Repository 原先只有兩行 README，並沒有可供檢驗的既有 Training Scripts、Dataset、Checkpoints、Logs、Dockerfile 或過往評估結果。
+### 遠端訓練環境稽核（2026-12-05）
 
-**目前不宣稱已成功獨立重現第一名的訓練或分數，也不宣稱 E0–E7 已執行。**
+以下資訊來自本次對遠端訓練主機的唯讀檢查；連線憑證不記錄於此 Repository：
+
+- **GPU：** 8 張 NVIDIA Tesla V100-SXM2-16GB。
+- **Driver：** NVIDIA Driver 550.163.01；`nvidia-smi` 顯示 CUDA 12.4。這是 Driver 支援的 CUDA 版本資訊，不等同於 PyTorch 使用的 Runtime 版本。
+- **Runtime：** Python 3.8.10、PyTorch 2.0.1+cu118，PyTorch CUDA Runtime 11.8；`torch.cuda.is_available()` 為 `True`，可見 8 張 GPU。未安裝 `nvcc`。
+- **稽核目錄：** `/home/rstudio/CV-proj`，含 `mega_autorun.sh`、`log_mega.txt`、NIH pretraining、classifier fine-tuning、FPN v2 detector、ResNet-101 detector 與 inference 程式。
+
+### 上次執行判定
+
+`log_mega.txt` 顯示上次啟動的是**自訂流程 `mega_autorun.sh`**，不是第一名上游的 `train.sh` 完整 Ensemble，也不是 `train_simple.sh`。該自訂流程預定執行 NIH pretraining、10-fold classifier fine-tuning，以及 FPN v2 和 ResNet-101 detector 訓練；這是腳本安排，不代表這些訓練實際執行。
+
+實際執行在 RSNA 資料下載階段停止：第一次 Kaggle CLI 不接受 `--unzip` 參數；重試時 Kaggle API 回覆 `401 Unauthorized`，下載 DICOM 數量為 0，接著 log 記錄 `ERROR: RSNA download failed`。因此沒有證據顯示 NIH pretraining、classifier fine-tuning、detector training 或 inference 曾開始。
+
+### Pretrained Weights 證據狀態
+
+- 本次檢查在 `/home/rstudio/CV-proj`、`nih-chest-xrays` 及 PyTorch cache 中沒有找到 checkpoint／weight 檔案，也沒有找到對應的 NIH pretraining 或模型載入 log。
+- Detector 程式碼指定 TorchVision ImageNet `DEFAULT` 初始化（FPN v2）及 ResNet-101 pretrained backbone；classifier fine-tuning 程式預期載入 `nih_pretrain_best.pth`。但上次流程沒有執行到這些步驟，程式設定不能作為權重已成功載入的證據。
+- 因沒有可稽核的權重檔與成功載入紀錄，目前無法計算該次 Pretrained Weights 的 SHA256、比對載入／缺漏 Layer，或宣稱原始 Pretrained Weights 確實載入。
+
+**目前結論：** 可確認遠端硬體與 Runtime，並可確認上次自訂 Script 在資料下載階段失敗；尚未驗證 pretrained weights 載入，也未執行 E0–E7 或重現第一名的訓練與分數。後續應先修復資料下載與存取，再保存權重 hash、完整載入 log（包括 missing／unexpected keys）及 Layer 對應結果，才進入訓練驗證。
