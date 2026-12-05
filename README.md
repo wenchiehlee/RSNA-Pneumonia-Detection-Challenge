@@ -166,6 +166,7 @@ experiments/
 
 - [ ] **P0：完成 Kaggle 存取與資料下載修復**，按第 10 節驗證競賽存取、檔案完整性與 Stage 1 IDs；修復前不可啟動正式 Training。
 - [x] 找到封存的 Training Logs、Checkpoints 與部分執行 Commands（`/Users/computer_vis`）。
+- [x] 將可辨認的訓練設定按 model／seed 計數，並記錄 NIH classifier partial run 的停滯診斷限制。
 - [ ] 找到官方 Kaggle Leaderboard Score 並確認其對應 Submission；現有資料只有本地 Validation 指標與 Submission CSV。
 - [x] 固定第一名上游 Git Commit：`i-pan/kaggle-rsna18` 的 `master` 在本次稽核時指向 `2db498fe99615d935aa676f04847d0c562fd8e46`。另核對遠端上次使用的自訂 Script 與實際停在哪個步驟。
 - [x] 確認遠端 GPU、Driver 與 Runtime；結果記錄於第 9 節。
@@ -193,8 +194,17 @@ experiments/
 - `log_cls5fold.txt` 對應 `train_cls_5fold.py`：InceptionResNetV2、5-fold classifier。各 Fold 最佳 Validation AUC 為 **0.8822、0.8745、0.8756、0.8787、0.8779**；每 Fold 的最佳模型已儲存為 `cls_irv2_fold{0..4}_best.pth`。
 - `log_det5fold.txt` 對應 `train_det_5fold_posonly.py`：Faster R-CNN ResNet-50 FPN v2、5-fold detector。各 Fold log 中最高的 `Kaggle≈` 值為 **0.4025、0.3714、0.4083、0.3986、0.3905**，並產生 `det_fpnv2_fold{0..4}_best.pth`。
 - `server_autorun_extended.sh` 記錄額外的 FPN detector seeds 123／456 與後續 10-classifier／15-detector ensemble 流程；`server_autorun_v2.sh` 則明確執行 ResNet-101 5-fold seed 42、seed 123，再執行 v3 inference。
+- `train_cls_10fold_extra.py`、fold 5–9 的 classifier Checkpoints，以及 inference 對 10 個 classifier 的載入紀錄，支持額外 5-fold classifier 訓練已完成；此組沒有獨立保留的 training log。
 - `log_autorun_v2.txt` 記錄兩組 ResNet-101 5-fold 訓練完成，各 Fold 最佳 Validation mAP 分別為 **0.2335、0.2330、0.2403、0.2358、0.2384**（seed 42），以及 **0.2422、0.2413、0.2173、0.2452、0.2370**（seed 123）。推論 log 記錄載入 10 個 classifier 與 25 個 detector；外層 autorun 記錄 `ALL DONE`。不過 `log_infer_v3.txt` 本身只到 100/1544，應保留這項 log 不完整的限制。
-- `log_watchdog.txt` 與 `checkpoints/` 顯示另一個較新的 NIH pretraining／10-fold fine-tuning 流程至少跑到 fold 3；已有 `nih_pretrain_best.pth` 及 NIH classifier folds 0–2。現有記錄沒有顯示 10 folds 全部完成。
+- `log_watchdog.txt` 與 `checkpoints/` 顯示另一個較新的 NIH pretraining／10-fold fine-tuning 流程至少跑到 fold 3 epoch 4；fold 0–2 有完成 Checkpoints，沒有 fold 3–9 的完成產物。
+
+以一次模型／seed 設定為一組、fold 不分開計數，目前可辨認出**至少 12 組訓練**：3 組早期 prototype（SSDLite、Cascade、RetinaNet）、2 組 classifier（InceptionResNetV2 5-fold 與額外 folds 5–9）、3 組 FPN v2 detector seeds、2 組 ResNet-101 detector seeds、1 組 NIH pretraining，以及 1 組 NIH classifier fine-tuning partial run。前 11 組有完成紀錄或完整模型產物；最後 1 組只確認部分完成。此數目不把純 inference 算成 Training，也不把沒有 training log／checkpoint 證據的 Mask R-CNN 推論檔推定為一次訓練。
+
+### Partial run 停止原因分析
+
+- `log_watchdog.txt` 最後記錄 NIH classifier 在 fold 3 epoch 4；該 log 沒有 traceback、OOM、明確退出碼或「全部 10 folds 完成」訊息。現有證據只能確認這是 partial run，**不能確定它為何停止**。
+- `watchdog.sh` 的監控迴圈以 tmux `mega` session 是否存在判斷是否正常，session 存在時只抄錄 `log_mega.txt` 最後一行，沒有驗證該行是否持續更新，也沒有訓練程序 heartbeat／進度 timeout。因此 process 卡住或 log 停更時，watchdog 仍可能持續記錄 `OK`；這是監控上的盲點，不是已證實的停止原因。
+- 另一份 `log_mega.txt` 有 Kaggle 401 與 DICOM 數量為 0 的下載失敗，但 `log_watchdog.txt` 又證明某次 NIH fine-tuning 確實啟動。兩份記錄不足以確認這次下載錯誤是否造成 partial run；需比對當次的完整 `log_mega.txt`、`log_nih_finetune.txt`、遠端 process exit／tmux 狀態與 kernel OOM log 才能定因。
 
 另一次遠端 `/home/rstudio/CV-proj/log_mega.txt` 的 `mega_autorun.sh` 嘗試確實在 Kaggle 下載失敗：第一次 CLI 不接受 `--unzip`，重試回覆 `401 Unauthorized` 且 DICOM 數量為 0。這是該次執行的結果，不能代表 `/Users/computer_vis` 封存的其他訓練也沒有執行。
 
