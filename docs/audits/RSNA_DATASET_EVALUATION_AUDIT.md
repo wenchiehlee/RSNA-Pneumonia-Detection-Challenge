@@ -1,6 +1,6 @@
 # RSNA Dataset & Evaluation Consistency Audit（Agent 任務）
 
-> 狀態：**部分完成（Partial）**；建立日期：2026-12-05。本次結論依據工作樹 commit `a1e3bd1`；官方 submission 對應、固定 holdout 重算及原始 pretrained 權重 SHA/layer 證據仍未完成。
+> 狀態：**部分完成（Partial）**；建立日期：2026-12-05。比較基準 upstream audit task 為 `a1e3bd1`；本機歸檔可讀，但歷史訓練 run 未記錄 source commit 與 input data hash。官方 submission 對應、metric mini-tests、固定 holdout 重算及原始 pretrained 權重 SHA/layer 證據仍未完成。
 > 目標：先重現 2018 Kaggle RSNA 冠軍，再在**可公平比較**的條件下尋求超越。此任務禁止啟動完整 Training。
 >
 > **Reviewer Feedback（2026-12-05）：見第 9 節。** 本次審查基準 Commit 為 `a1e3bd1`，其後尚未取得 Agent 稽核成果；Review 為待處理意見，不是稽核完成證據。
@@ -64,10 +64,10 @@
 
 **`0.4083` 高於 `0.25475` 的原因無法歸因於單一因素；差距大小仍為 `Undetermined`。但已確認兩者不能直接比較：訓練資料版本、validation population、metric aggregation 和選模流程均不同。**
 
-- **Dataset（Verified）：** 自訂 detector 使用 Stage 2 train CSV 與 images。Stage 2 train 有 26,684 unique patients（6,012 有框陽性、20,672 無框／陰性）；上游 Stage 1 manifest 有 25,684 IDs，Stage 1 全包含於 Stage 2 train，intersection 25,684、Stage 1 missing 0、Stage 2 extra 1,000。Stage 2 test 有 3,000 張影像，與 train 無 ID 重疊。CSV SHA256：labels `bb40b7e956e9922a6b275ed4a158197568cf9ab618017d53db6159b1b624bb65`；detailed class info `c004c12dea2042cc23e3b848f65e8cb2e725799afaa90f13ee81f854bcc9614d`；sample submission `12317532c65ce2a92a31159fb84b3cc4deb7ab832f423a294d0ddbac5f309498`。未揭露任何 patient ID。
-- **FPN split/population（Verified）：** `/Users/computer_vis/train_det_5fold_posonly.py:54-61,159-174` 篩 `Target == 1` 且有框的 unique IDs，再以 `KFold(5, shuffle=True, random_state=seed)` 切分；train 和 validation 都使用同一陽性-only dataset。seed 42 每折 validation 1,202–1,203 IDs、negative validation images **0**；每折 train 4,809–4,810 IDs。每折都排除全部 20,672 個陰性患者。R101 同樣只用陽性 IDs（`train_det_r101_5fold.py:50-63,154-177`）。
-- **Metric（Verified mismatch）：** FPN `compute_map` / `compute_full_map`（`train_det_5fold_posonly.py:124-156`）採官方 8 個 IoU 門檻、confidence 排序與 one-to-one GT matching，但把所有 validation images 的 boxes pooled 後算 confidence-ranked PR-area AP；validation 也沒有空 GT images。Kaggle 官方規則定義每張 image、每個 IoU threshold 的分數為 `TP/(TP+FP+FN)`，先跨 8 個 threshold 平均，再跨 images 平均；沒有 GT 的影像若有預測得分 0，且仍納入平均。故 FPN 至少在公式及 aggregation/population 三處不等價。R101 `compute_map_at_iou`（`train_det_r101_5fold.py:117-152`）算 pooled F1 `2TP/(2TP+FP+FN)`，也不是官方公式。
-- **Selection（protocol verified, effect unknown）：** `0.4083` 是 seed-42 FPN 五折與每折最多 20 epochs 中挑出的單一最高 validation 值，Fold 3 / Epoch 8（`log_det5fold.txt:382-383,468`）。它不是 OOF ensemble score；反覆選 fold/epoch 帶來的 selection optimism 量值未知。
+- **Dataset（Local files Verified; historical run attribution Inferred）：** 當前可讀封存資料集有 Stage 2 train CSV 與 images。Stage 2 train 有 26,684 unique patients（6,012 有框陽性、20,672 無框／陰性）；上游 Stage 1 manifest 有 25,684 IDs，Stage 1 全包含於 Stage 2 train，intersection 25,684、Stage 1 missing 0、Stage 2 extra 1,000。Stage 2 test 有 3,000 張影像，與 train 無 ID 重疊。當前 CSV SHA256：labels `bb40b7e956e9922a6b275ed4a158197568cf9ab618017d53db6159b1b624bb65`；detailed class info `c004c12dea2042cc23e3b848f65e8cb2e725799afaa90f13ee81f854bcc9614d`；sample submission `12317532c65ce2a92a31159fb84b3cc4deb7ab832f423a294d0ddbac5f309498`。訓練 log 未記錄 input CSV/DICOM hash，故不能證明上述目前檔案 byte-for-byte 即為歷史遠端 run 所用資料。未揭露任何 patient ID。
+- **FPN split/population（Script Verified; historical source linkage Inferred）：** `/Users/computer_vis/train_det_5fold_posonly.py:54-61,159-174` 篩 `Target == 1` 且有框的 unique IDs，再以 `KFold(5, shuffle=True, random_state=seed)` 切分；train 和 validation 都使用同一陽性-only dataset。seed 42 log 記錄每折 validation 1,202–1,203 IDs、每折 train 4,809–4,810 IDs（`log_det5fold.txt:5-8,320`），與該 Script/seed 相符。8-rank `DistributedSampler` 預設 `drop_last=False`，會補樣本至 rank 數可整除；FPN gather 後未去重，因此每折 metric loader 收到 1,208 entries：Fold 3 的 1,202 unique validation IDs 有 6 個重複 entry，其餘 1,203-ID folds 各有 5 個重複 entry。negative validation images **0**。歷史 run 的 source SHA 與 validation ID manifest 未留存，因此 run linkage 標 `Inferred`。R101 script 同樣只建立陽性 IDs（`train_det_r101_5fold.py:50-63,154-177`）；其 rank-0 metric loader 只評估 validation shard，細節見下。
+- **Metric（Archived Script Verified; historical run linkage Inferred）：** FPN `compute_map` / `compute_full_map`（`train_det_5fold_posonly.py:124-156`）把所有 validation entries 的 boxes pooled 後算 confidence-ranked PR-area AP；code 使用 8 個 IoU 門檻及 confidence 排序。每折計分 entries 因 sampler padding 多於 unique IDs。Kaggle 官方規則定義每張 image、每個 IoU threshold 的分數為 `TP/(TP+FP+FN)`，先跨 8 個 threshold 平均，再跨 images 平均；沒有 GT 的影像若有預測得分 0，仍納入平均。故此 Script 與官方公式、aggregation 及 population 不等價。R101 `compute_map_at_iou`（`train_det_r101_5fold.py:117-152`）算 pooled F1 `2TP/(2TP+FP+FN)`，也不是官方公式；此外，R101 validation loader 用 8-rank `DistributedSampler`，卻只在 rank 0 呼叫 evaluator（lines 174-177,216-220），所以每折 R101 log score 實際只用 rank 0 的 151 validation images，而非全 fold。No synthetic mini-tests have been run; score code’s historical source SHA is unavailable.
+- **Selection（log verified, checkpoint linkage partial）：** `0.4083` 出現在 Fold 3 / Epoch 8，且 log 記錄當時存檔（`log_det5fold.txt:382-383`）；Fold 3 最佳為 0.4083（line 468）。這是 log 可證實的 single-fold peak，不是 OOF ensemble score。歸檔中沒有 checkpoint metadata/hash 對應此 epoch 的獨立佐證；selection optimism 量值未知。
 - **Official score（Unknown）：** `0.25475` 目前只有任務記錄中的 Private LB 數字；封存資料有 submission CSV，但沒有可配對的官方 submission ID / score receipt，不能確認 CSV 對應這個分數。
 - **Pretrained weights（Partial）：** FPN script 指定 TorchVision COCO Faster R-CNN FPN v2 default weights，log 有下載記錄；R101 指定 ImageNet1K V2，classifier 指定 `timm` pretrained。當次下載原始權重 SHA256、實際 loaded/missing/unexpected keys 及 layer mapping 尚缺，不能宣稱已完整證明初始化權重逐層載入。
 
@@ -75,8 +75,8 @@
 
 | Model / Run | Raw Dataset / Hash | Train unique IDs | Val unique IDs | Negative Val Images | Split / Seed | Evidence | Status |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
-| FPN v2 5-fold | Stage 2; labels SHA256 in 7.0 | 4,809–4,810 positive IDs/fold | 1,202–1,203 positive IDs/fold | 0 | KFold(5), seed 42 | `train_det_5fold_posonly.py:45-61,159-174`; `log_det5fold.txt:5-8` | Verified |
-| ResNet-101 seed 42 / 123 | Stage 2; same labels file | 4,809–4,810 positive IDs/fold | 1,202–1,203 positive IDs/fold | 0 | KFold(5), per-run seed | `train_det_r101_5fold.py:33-63,154-177`; `log_autorun_v2.txt` | Verified |
+| FPN v2 5-fold | Stage 2 script path; archived CSV SHA256 in 7.0 (run hash unavailable) | 4,809–4,810 positive IDs/fold (log) | 1,202–1,203 unique IDs/fold; 1,208 metric entries after sampler padding | 0 by script behavior | KFold(5), seed 42, 8 ranks | `train_det_5fold_posonly.py:45-61,159-174,167-175,222-229`; `log_det5fold.txt:5-8,320` | Script verified; run/source linkage inferred |
+| ResNet-101 seed 42 / 123 | Stage 2 script path; run hash unavailable | 4,809–4,810 positive IDs/fold (log) | 1,202–1,203 unique IDs/fold; rank 0 scores 151 entries | 0 by script behavior | KFold(5), per-run seed, 8 ranks | `train_det_r101_5fold.py:33-63,154-177,216-220`; `log_autorun_v2.txt` | Script verified; run/source linkage inferred |
 | InceptionResNetV2 | Stage 2; same labels file | all 26,684 labels, stratified | about 5,337 IDs/fold (5-fold) | Included | StratifiedKFold(5), seed 42 | `train_cls_5fold.py`; `log_cls5fold.txt` | Verified; classifier only |
 | NIH Pretraining / Fine-tuning | TBD | TBD | TBD | TBD | TBD | file:line / log | Unverified |
 
@@ -85,15 +85,15 @@
 | Model | Dataset / Eval Population | Metric Definition | Score | Official Kaggle? | Comparable to champion? | Evidence |
 | --- | --- | --- | ---: | --- | --- | --- |
 | Kaggle champion | Stage 2 Private Test | Official per-image `TP/(TP+FP+FN)` averaged over 8 IoUs, then images | 0.25475 | Reported yes; archived receipt unavailable | Reference only | official evaluation page; task record |
-| FPN v2 best fold | Stage 2 positive-only local fold (1,202 validation IDs) | Pooled confidence-ranked PR-area AP at 8 IoUs; no negatives | 0.4083 | No | **No** | `train_det_5fold_posonly.py:124-156,214-236`; `log_det5fold.txt:382-383,468` |
-| ResNet-101 best fold | Stage 2 positive-only local fold | Pooled F1 `2TP/(2TP+FP+FN)` averaged across 8 IoUs | 0.2452 | No | **No** | `train_det_r101_5fold.py:117-152`; `log_autorun_v2.txt` |
+| FPN v2 best fold | Stage 2 positive-only local fold (1,202 unique IDs; 1,208 entries, 6 repeated) | Pooled confidence-ranked PR-area AP at 8 IoUs; no negatives | 0.4083 | No | **No** | `train_det_5fold_posonly.py:124-156,167-175,214-236`; `log_det5fold.txt:320,382-383,468` |
+| ResNet-101 best fold | Stage 2 positive-only fold; rank-0 sampler shard (151 images) | Pooled F1 `2TP/(2TP+FP+FN)` averaged across 8 IoUs | 0.2452 | No | **No** | `train_det_r101_5fold.py:117-152,174-177,216-220`; `log_autorun_v2.txt` |
 | InceptionResNetV2 best fold | Local Validation | Classifier AUC | 0.8822 | No | **No, different metric** | source / log TBD |
 
 ### 7.3 必須明確回答
 
-1. **差距原因：** 已證實 Stage 2 vs Stage 1 data lineage、positive-only validation、pooled vs per-image AP、單 fold/epoch selection protocol 不同。各項對差距的因果貢獻是 `Undetermined`。
+1. **差距原因：** 歸檔腳本/本地資料可證明上述設定差異；歷史 run 到該腳本與目前 data files 的連結因缺 source/data hash 為 `Inferred`。各項對差距的因果貢獻是 `Undetermined`。
 2. **Stage 1 vs Stage 2：** 不同已證實。Stage 1 IDs 25,684 全包含於 Stage 2 train 26,684 IDs；intersection 25,684、Stage 1 missing 0、Stage 2 extra 1,000。Detector scripts 使用 Stage 2。
-3. **Negative validation：** FPN 與 R101 每折均排除全部 20,672 個陰性 IDs；各折僅 1,202–1,203 陽性 validation IDs。篩選位置：FPN 第 54–61 行，R101 第 51–63 行。
+3. **Negative validation：** FPN 與 R101 script 每折均排除全部 20,672 個陰性 IDs；FPN 每折有 1,202–1,203 unique 陽性 IDs，評分 loader 因 8-rank sampler padding 變成 1,208 entries。R101 雖有約 1,202 positive validation IDs，log scorer 只跑 rank 0 的 151-item shard。歷史 run-to-script linkage 因缺 source SHA 為 inferred。
 4. **Scorer：** 不等價。官方每張圖、每個 IoU 的分數是 `TP/(TP+FP+FN)`，再平均 thresholds 與 images；空 GT image 若有預測得分 0 且納入平均。FPN 用 pooled confidence-ranked PR-area AP；R101 用 pooled F1。空 GT executable counterexample 尚未新增，但程式差異已證明不等價。
 5. **固定 holdout：** checkpoint 可望零訓練推論，但尚未實測。缺固定且含陽性/陰性的 holdout manifest、標籤/影像、官方等價 scorer、後處理設定及 checkpoint 對應程式版本；Kaggle Private Test 無法本地重算。
 6. **Official score：** `Unknown`。找到 submission CSV，未找到 Kaggle submission ID / official score receipt。需由有權限者取得 My Submissions 對應紀錄，不能從 CSV 推定。
@@ -144,4 +144,16 @@
 
 第一輪**只要先確認** 0.4083 的 Validation Population（尤其無病灶影像）與 Metric 實作，就能大幅縮小分數落差原因；其餘 Stage 1 / Stage 2 和官方 Submission 的稽核可接續完成。**不得在第一輪結果尚未產出前直接啟動全天 Training。**
 
-**目前狀態：Review Feedback 已寫入；Agent Audit 尚未完成。** 在獲得可追溯的實際證據前，不修正 0.4083 / 0.25475 這兩個已報告數字，但保留「不同評分情境、不可比較」標示。
+**Reviewer 寫入當時的狀態：Review Feedback 已寫入；Agent Audit 尚未開始。** 下節記錄後續第一輪 Agent audit 的證據與未完成項目。
+
+### 9.5 Agent First-Pass Response（2026-12-05）
+
+- **Archive access:** 本次執行環境可讀取 Mac 本機 `/Users/computer_vis`；已讀 scripts、logs、CSV 與 checkpoint 檔案 metadata。此檢查不代表 `/home/rstudio/CV-proj` 或 NAS Docker 可讀取該路徑。
+- **A. Source Trace — Partial:** FPN 篩陽性 ID、建立 Train/Val dataset、建立 DistributedSampler、gather metric 的呼叫鏈在 7.0 已列行號；`mega_autorun.sh:123-138` 顯示 seed 42 命令與預期 log。歷史 source commit/hash 不在 log，故 run-to-source association 為 `Inferred`。
+- **B. Dataset Counts — Partial:** Stage 1/Stage 2 全體集合 counts 與當前 CSV SHA256 已記錄；Fold 3 log 有 4,810 train / 1,202 val positive IDs。未保存可獨立核實的該 Fold ID manifest/hash，當前 CSV hash 也沒有出現在歷史 training log，故 fold manifest 與 run data lineage 尚不能標 `Verified`。
+- **C. Metric Probe — Not Done:** 未執行 TP / FN / FP / empty-GT / duplicate-box / IoU boundary 的小型人工 cases；官方與本地公式已由源碼對照，足以確認實作不等價，但按 reviewer 驗收標準 mini-tests 仍欠交。
+- **D. Score Provenance — Partial:** `log_det5fold.txt:382-383,468` 記錄 Fold 3 Epoch 8 的 0.4083 與 checkpoint save 行為，且整組五折完成；未有該 checkpoint 獨立 SHA/metadata 將它和 epoch score 綁定。標籤為 `Best Fold Only; checkpoint linkage partial`。
+- **E. Evidence Ledger — Partial:** 7.0–7.3 區分 Verified、Inferred、Unknown 及未完成事項。下一步先保留 scorer mini-tests、Fold 3 manifest hash、原始 pretrained 權重 hash/load report、官方 submission receipt 與固定 holdout 重算，不啟動 Training。
+- **Sampler audit:** FPN 的 distributed validation sampler 默認補齊每 rank 等長，8 ranks gather 後未去重：每折 1,208 metric entries；Fold 3 為 1,202 unique IDs + 6 repeated entries。R101 evaluator 僅由 rank 0 執行，而 loader 使用分散 sampler，故每折 log 分數只用 151 個 val samples。該程式事實已確認，歷史 run 對應程式版本仍為 inferred。
+
+**結論仍維持：** 0.4083 與 0.25475 不是同一資料/計分 protocol 的分數，差距的各成因影響量 `Undetermined`；不可據此聲稱超越冠軍。

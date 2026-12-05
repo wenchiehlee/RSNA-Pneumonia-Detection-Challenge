@@ -201,7 +201,7 @@ experiments/
 - `log_det5fold.txt` 對應 `train_det_5fold_posonly.py`：Faster R-CNN ResNet-50 FPN v2、5-fold detector。各 Fold log 中最高的 `Kaggle≈` 值為 **0.4025、0.3714、0.4083、0.3986、0.3905**，並產生 `det_fpnv2_fold{0..4}_best.pth`。
 - `server_autorun_extended.sh` 記錄額外的 FPN detector seeds 123／456 與後續 10-classifier／15-detector ensemble 流程；`server_autorun_v2.sh` 則明確執行 ResNet-101 5-fold seed 42、seed 123，再執行 v3 inference。
 - `train_cls_10fold_extra.py`、fold 5–9 的 classifier Checkpoints，以及 inference 對 10 個 classifier 的載入紀錄，支持額外 5-fold classifier 訓練已完成；此組沒有獨立保留的 training log。
-- `log_autorun_v2.txt` 記錄兩組 ResNet-101 5-fold 訓練完成，各 Fold 最佳 Validation mAP 分別為 **0.2335、0.2330、0.2403、0.2358、0.2384**（seed 42），以及 **0.2422、0.2413、0.2173、0.2452、0.2370**（seed 123）。推論 log 記錄載入 10 個 classifier 與 25 個 detector；外層 autorun 記錄 `ALL DONE`。不過 `log_infer_v3.txt` 本身只到 100/1544，應保留這項 log 不完整的限制。
+- `log_autorun_v2.txt` 記錄兩組 ResNet-101 5-fold 訓練完成，各 Fold 最佳 Validation 分數分別為 **0.2335、0.2330、0.2403、0.2358、0.2384**（seed 42），以及 **0.2422、0.2413、0.2173、0.2452、0.2370**（seed 123）。後續源碼稽核發現這些並非全 fold 分數：validation loader 使用 8-rank `DistributedSampler`，但 evaluator 只在 rank 0 執行，實際每折只計算 rank 0 的 151 張陽性影像，且所謂 mAP 實作為 pooled F1。推論 log 記錄載入 10 個 classifier 與 25 個 detector；外層 autorun 記錄 `ALL DONE`。不過 `log_infer_v3.txt` 本身只到 100/1544，應保留這項 log 不完整的限制。
 - `log_watchdog.txt` 與 `checkpoints/` 顯示另一個較新的 NIH pretraining／10-fold fine-tuning 流程至少跑到 fold 3 epoch 4；fold 0–2 有完成 Checkpoints，沒有 fold 3–9 的完成產物。
 
 以一次模型／seed 設定為一組、fold 不分開計數，目前可辨認出**至少 12 組訓練**：3 組早期 prototype（SSDLite、Cascade、RetinaNet）、2 組 classifier（InceptionResNetV2 5-fold 與額外 folds 5–9）、3 組 FPN v2 detector seeds、2 組 ResNet-101 detector seeds、1 組 NIH pretraining，以及 1 組 NIH classifier fine-tuning partial run。前 11 組有完成紀錄或完整模型產物；最後 1 組只確認部分完成。此數目不把純 inference 算成 Training，也不把沒有 training log／checkpoint 證據的 Mask R-CNN 推論檔推定為一次訓練。
@@ -220,7 +220,7 @@ experiments/
 
 `0.4083` 與第一名 Private LB `0.25475` **不能直接比較**，也不能據此說本地模型超越冠軍。稽核確認 FPN/R101 自訂 detector 使用 Stage 2 train（26,684 patients；其中 20,672 陰性），而上游第一名流程使用 Stage 1（25,684 IDs；全在 Stage 2 中，Stage 2 另多 1,000 IDs）。更關鍵的是，自訂 detector 每折 validation 僅含約 1,202 陽性 patients，排除所有陰性影像；FPN 的 `Kaggle≈` 是跨影像 pooled、confidence-ranked PR-area AP。Kaggle 官方則每張影像先以 `TP/(TP+FP+FN)` 計算 8 個 IoU 門檻的平均，再跨影像平均，且空 GT 影像仍納入。R101 log 的 `mAP` 實際是 pooled F1。`0.4083` 又是從五折與最多 20 epochs 選出的最高單一 validation 值。
 
-以上差異都已從程式、log 和本機資料 manifest 核實；**每項差異造成多少分數差距仍無法判定**。封存資料沒有能配對 `0.25475` 的 Kaggle submission receipt。完整 split counts、CSV SHA256、程式行號與待辦項目見[資料集與評分稽核報告](docs/audits/RSNA_DATASET_EVALUATION_AUDIT.md)。
+目前可讀取的封存資料位於 Mac 路徑 `/Users/computer_vis`（不代表 NAS Docker 也可讀）。程式行為、log 數字與本機資料集計數已核對，但歷史訓練 run 沒有記錄 source commit SHA 或 input CSV/DICOM hash，因此 run-to-script/data linkage 標為 **Inferred**，不當作 Verified。FPN validation sampler 會把 1,202–1,203 個 IDs 補齊到 1,208 entries，沒有去重（PyTorch [`DistributedSampler`](https://docs.pytorch.org/docs/stable/data.html#torch.utils.data.distributed.DistributedSampler) 預設 `drop_last=False` 會補 index）；R101 evaluator 只計 rank 0 的 151 個 validation samples。**每項差異造成多少分數差距仍無法判定**；封存資料沒有能配對 `0.25475` 的 Kaggle submission receipt。完整 split counts、CSV SHA256、程式行號、reviewer feedback 與待辦項目見[資料集與評分稽核報告](docs/audits/RSNA_DATASET_EVALUATION_AUDIT.md)。
 
 ### Pretrained Weights 與 Checkpoint 證據
 
