@@ -14,9 +14,11 @@
 
 ## 1. Top 3：立即執行的優先任務
 
+> **2026-12-05 決議：先統一 Evaluation。** 逐項嚴重度排序、實作工作與驗收標準見 [Evaluation Agent Action Items](../evaluation/EVALUATION_AGENT_ACTION_ITEMS.md)。EVAL-01～05 為 RSNA-P0-01 的可驗收子項；既有 Checkpoints 不重訓。Positive-only Validation 不再作為 P0 哲學爭論。
+
 | ID | 工作 | 狀態 | 依賴 | 必須交付 |
 | --- | --- | --- | --- | --- |
-| **RSNA-P0-01** | **修正 Evaluation Pipeline + 建立無洩漏 Benchmark** | TODO | 現有 scripts / labels / logs 可讀 | 官方等價 Scorer + 驗證資料 Manifest + Regression Tests |
+| **RSNA-P0-01** | **修正 Evaluation Pipeline + 建立無洩漏 Benchmark** | IN_PROGRESS（Scorer 雛形；Golden Parity 待驗） | 現有 scripts / labels / logs 可讀 | 官方等價 Scorer + 驗證資料 Manifest + Regression Tests |
 | **RSNA-P0-02** | **重現冠軍 Model 1 並比較我們的 Model 1** | TODO | P0-01 達標；有權取得原版 weights | 參考推論、相同資料 AUC / F1 / Sensitivity / Specificity、完整溯源 |
 | **RSNA-P0-03** | **固定 Model 1，比較不同的 Model 2** | TODO | P0-01 達標；P0-02 鎖定 M1 | FPN v2 / R101 / 可取得冠軍 Detector 的同條件 Detection Scores |
 
@@ -91,13 +93,14 @@
 **協作規則**：先 `git fetch` 並檢查 `origin/main`，不能覆寫其他 Agent 變更；程式修改與大量結果優先用獨立 Branch／PR，推送前再檢查新 Commit，禁止 force push。不得提交 Kaggle 憑證、DICOM、病人資料、巨大模型權重。報告提供 Commit SHA 與 File Paths。
 
 **交給 Agent 的第一句任務指令：**
-> 請先執行 **RSNA-P0-01**：實作官方等價的 Evaluation Scorer；新增涵蓋 empty GT、FP、IoU boundary、DDP sampler 重複與 rank 0 漏評的 regression tests；核對舊 Checkpoints Train IDs 與候選 Eval IDs 是否重疊。不重訓、不改原始 Checkpoint。完成後在本檔回報證據、測試與 Commit，狀態改為 REVIEW_READY。
+> 請執行 [Evaluation Action Items](../evaluation/EVALUATION_AGENT_ACTION_ITEMS.md) 的 EVAL-01～05：先將 src/rsna_metric.py 做 Golden Parity 驗證，再接 Predictions Adapter、修正 DDP 去重／漏評、建立無洩漏 Benchmark，最後對現有 FPN v2 / R101 Checkpoints 重新計分。保留原 Legacy scores；不重新 Training。提交程式、測試、數據證據、Commit SHA，並等待 Reviewer 驗收。
 
 ## 5. 執行進度（Agent 後續追加，不覆蓋先前證據）
 
 | 日期 | Task ID | Agent / Commit | Status | Evidence / Tests | Reviewer |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-05 | RSNA-P0-01～03 | 本 Roadmap 建立 | TODO | 等待 Agent 實作 | 尚未驗收 |
+| 2026-12-05 | RSNA-P0-01 / EVAL-01 | Scorer 雛形與 14 個 CPU 合成測試 | IN_PROGRESS | src/rsna_metric.py、tests/test_rsna_metric.py；尚缺 Golden Parity 和真實 Predictions | 尚未驗收 |
 
 ### 參考
 

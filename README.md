@@ -10,6 +10,10 @@
 
 **前三項依序**：① 修正官方等價 Evaluation 與無資料洩漏的評估集；② 重現冠軍 Model 1 並與我們的 Model 1 比較；③ 固定 Model 1，公平比較 FPN v2、ResNet-101 與冠軍 Model 2。**禁止直接啟動完整 Training**；請執行 Agent 先從 `RSNA-P0-01` 開始，回報證據／測試，交給 Reviewer 驗收。
 
+### Agent Action Items：先修正評分方法（P0）
+
+**[依嚴重程度排序的 Evaluation Action Items](docs/evaluation/EVALUATION_AGENT_ACTION_ITEMS.md)** — 優先統一逐影像 IoU 計分、修正 DDP 重複／漏評、建立無洩漏 Benchmark，再用既有 FPN v2 / R101 Checkpoints 重新算分。現有 scorer 雛形有 14 個 CPU 合成測試，但尚未 Golden Parity／實際重新評分，**不能宣稱官方等價完成，也不需要重新 Training**。
+
 ### Agent 待辦：Dataset 與 Evaluation 一致性稽核（P0）
 
 **[RSNA Dataset & Evaluation Consistency Audit：完整檢查問題、證據要求、交付表格與驗收條件](docs/audits/RSNA_DATASET_EVALUATION_AUDIT.md)**
