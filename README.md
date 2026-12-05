@@ -4,6 +4,12 @@
 
 > **文件狀態（2026-12-05）**：本 README 記錄討論結論與實驗計畫。本次文件更新**沒有**執行訓練、推論、Checkpoint 稽核或分數驗證。
 
+### Agent 待辦：Dataset 與 Evaluation 一致性稽核（P0）
+
+**[RSNA Dataset & Evaluation Consistency Audit：完整檢查問題、證據要求、交付表格與驗收條件](docs/audits/RSNA_DATASET_EVALUATION_AUDIT.md)**
+
+先確認自訂 FPN v2 本地 `Kaggle≈ 0.4083` 與第一名 Stage 2 Private Leaderboard `0.25475` 之間的 **Dataset、Positive/Negative Validation Population、5-Fold／10-Fold Split、Metric 與 Submission** 差異；兩者目前不可直接比較。此任務優先重用 `/Users/computer_vis` 封存 Training 結果，**不重新 Training**，Agent 應逐項提供程式行號、Logs、實際 Patient IDs 計數及可查證的結論。
+
 ## 1. 研究目標與目前問題
 
 **最終目標（Phase 2）：** 在與 2018 第一名**相同且可比較的資料版本、評分方法及測試條件**下，開發成績優於冠軍的偵測模型／Ensemble，並以可稽核的實驗結果證實改進。
